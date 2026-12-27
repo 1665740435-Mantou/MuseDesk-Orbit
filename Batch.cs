@@ -21,7 +21,7 @@ namespace MuseDesk
         const string eyeGlyph = "M1.5,12 Q12,-3 22.5,12 Q12,27 1.5,12 Z M15.5,12 A3.5,3.5 0 1 0 8.5,12 A3.5,3.5 0 1 0 15.5,12";
         bool[] picks = new bool[0];
         bool masked = true, editMail;
-        Button parkButton, maskButton, pickAll;
+        Button parkButton, maskButton, pickAll, closeBatch, confirmClose;
         void EyeIcon()
         {
             maskButton.Content = IconOf(masked ? "M2,2L22,22 M9,5 Q16,3 22.5,12 L19,16 M5,8 L1.5,12 Q9,22 17,18 M8,9 Q6,16 14,15" : eyeGlyph, masked ? violet : ink, 20);
@@ -120,11 +120,6 @@ namespace MuseDesk
         {
             if (busy || n < 1 || n > Total)
                 return;
-            if (!picks[n] && Picked().Length >= MaxVisible)
-            {
-                Notify("Select up to nine accounts across all pages.");
-                return;
-            }
             picks[n] = !picks[n];
             DrawCheck(n);
             if (tiles[n] != null)
@@ -132,36 +127,45 @@ namespace MuseDesk
             BatchControls();
         }
 
+        void ReplaceSelection(IEnumerable<int> slots)
+        {
+            if (busy || veil.IsVisible) return;
+            Array.Clear(picks, 0, picks.Length);
+            foreach (int n in slots)
+                picks[n] = true;
+            foreach (int n in pageSlots)
+                DrawCheck(n);
+            BatchControls();
+        }
+
         void ClearPicks()
         {
-            if (busy)
-                return;
-            foreach (int n in Picked())
-            {
-                picks[n] = false;
-                DrawCheck(n);
-            }
+            ReplaceSelection(new int[0]);
+        }
 
-            BatchControls();
+        void SelectPage()
+        {
+            if (pageSlots.Length > 0) ReplaceSelection(pageSlots);
+        }
+
+        void SelectMatches()
+        {
+            if (matchCount == 0) return;
+            string query = search.Text.Trim();
+            ReplaceSelection(Enumerable.Range(1, Total).Where(n => Matches(n, query)));
+        }
+
+        bool WholeViewSelected(int[] selected)
+        {
+            if (selected.Length == 0 || selected.Length != matchCount) return false;
+            string query = search.Text.Trim();
+            return selected.All(n => Matches(n, query));
         }
 
         void ToggleAll()
         {
-            if (busy)
-                return;
-            if (picks.Any(p => p))
-            {
-                ClearPicks();
-                return;
-            }
-
-            foreach (int n in pageSlots.Take(MaxVisible))
-            {
-                picks[n] = true;
-                DrawCheck(n);
-            }
-
-            BatchControls();
+            if (WholeViewSelected(Picked())) ClearPicks();
+            else SelectMatches();
         }
 
         static void RenameButton(Button b, string label)
@@ -180,16 +184,123 @@ namespace MuseDesk
             int[] active = Opened(), selection = Picked();
             int count = selection.Length;
             bool use = count > 0, can = !busy && !fault;
-            RenameButton(pickAll, use ? "Clear" : "Select page");
-            pickAll.IsEnabled = !busy && (pageSlots.Length > 0 || use);
-            RenameButton(launchAll, use ? "Open & tile (" + count + ")" : "Open & tile");
-            launchAll.IsEnabled = can && use;
-            layout.IsEnabled = can && (!use ? active.Length > 0 : active.Intersect(selection).Any());
+            bool all = WholeViewSelected(selection), large = count > MaxVisible;
+            RenameButton(pickAll, all ? "Deselect all" : "Select all");
+            pickAll.IsEnabled = !busy && matchCount > 0;
+            pickAll.ToolTip = all ? "Clear selection (Esc)" : "Select all results across pages (Ctrl+A)";
+            RenameButton(launchAll, use && !large ? "Open & tile (" + count + ")" : "Open & tile");
+            launchAll.IsEnabled = can && use && !large;
+            launchAll.ToolTip = large ? "Select page to open up to nine accounts." : "Select up to nine accounts to open and tile in account order";
+            ToolTipService.SetShowOnDisabled(launchAll, true);
+            int[] selectedOpen = active.Where(n => picks[n]).ToArray();
+            int eligible = selectedOpen.Count(n => Browser.CanClose(wins[n]));
+            closeBatch.IsEnabled = can && eligible > 0;
+            closeBatch.ToolTip = !use ? "Select accounts to close their open or parked windows" :
+                eligible > 0 ? "Review the selected windows before closing" :
+                selectedOpen.Length > 0 ? "Couldn’t verify the selected windows. Close them in Chrome." : "No selected windows are open";
+            ToolTipService.SetShowOnDisabled(closeBatch, true);
+            layout.IsEnabled = can && (!use ? active.Length > 0 : selectedOpen.Length > 0 && selectedOpen.Length <= MaxVisible);
             layout.ToolTip = use ? "Tile selected windows that are already open" :
                 active.Length > MaxVisible ? "Tile visible Muse windows only" : "Tile all open Muse windows in account order";
-            parkButton.IsEnabled = can && (use || active.Length > 0);
-            Hint(parkButton, use ? "Open and minimize selected Muse windows (" + count + ")" : "Minimize all open Muse windows to the taskbar");
-            UpdatePager();
+            parkButton.IsEnabled = can && (large ? selectedOpen.Length > 0 : use || active.Length > 0);
+            Hint(parkButton, large ? "Minimize only the selected windows that are already open" :
+                use ? "Open and minimize selected Muse windows (" + count + ")" : "Minimize all open Muse windows to the taskbar");
+            UpdatePager(selection);
+        }
+
+        void ReviewClose()
+        {
+            if (busy || fault || finished || veil.IsVisible) return;
+            var targets = Picked().Select(i => wins[i]).Where(Browser.CanClose).ToArray();
+            if (targets.Length == 0)
+            {
+                Notify("No verified Muse windows to close.");
+                return;
+            }
+            ShowClosePanel(targets);
+        }
+
+        void ShowClosePanel(Browser.Target[] targets)
+        {
+            string title = String.Format(targets.Length == 1 ? "Close {0} window?" : "Close {0} windows?", targets.Length);
+            ShowPanel(title, 476);
+            var explanation = Add(body, Txt("Save your work first. This closes the windows listed below, including parked ones. Your saved accounts stay in MuseDesk.", 14, "555068"));
+            explanation.Margin = M(0, 12, 0, 15);
+            explanation.TextWrapping = TextWrapping.Wrap;
+            explanation.LineHeight = 21;
+            var pane = Add(body, new Border { Background = B("F0EEFA"), CornerRadius = new CornerRadius(14), Padding = M(15, 12, 15, 12) });
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 172 };
+            pane.Child = scroll;
+            var ids = Txt(String.Join("    ", targets.Select(t => "#" + t.slot.ToString("00"))), 15, "4C398C", true);
+            ids.TextWrapping = TextWrapping.Wrap;
+            ids.LineHeight = 24;
+            scroll.Content = ids;
+            int skipped = Picked().Count(n => wins[n] != null) - targets.Length;
+            if (skipped > 0)
+            {
+                var note = Add(body, Txt(String.Format("Unverified windows skipped — {0}", skipped), 13, "924524"));
+                note.Margin = M(0, 10);
+            }
+            var actions = Add(body, Row());
+            actions.HorizontalAlignment = HorizontalAlignment.Right;
+            actions.Margin = M(0, 21, 0, 0);
+            var cancel = Add(actions, Btn("Cancel", Dismiss, null, soft, ink));
+            cancel.Margin = M(0, 0, 9);
+            confirmClose = Add(actions, Btn("Close selected", () =>
+            {
+                if (confirmClose == null || busy || !veil.IsVisible) return;
+                Dismiss();
+                CloseReviewed(targets);
+            }, null, "BE334E", white));
+            cancel.Focus();
+        }
+
+        async void CloseReviewed(Browser.Target[] targets)
+        {
+            if (busy || fault || finished) return;
+            busy = true;
+            message = "";
+            Paint();
+            try
+            {
+                // Do not retarget a window opened since the confirmation was shown.
+                await Scan();
+                if (fault || finished) return;
+                var sent = new List<Browser.Target>();
+                foreach (var original in targets)
+                {
+                    var current = wins[original.slot];
+                    if (current != null && current.slot == original.slot && picks[current.slot] &&
+                        current.pid == original.pid && current.handle == original.handle && Browser.RequestClose(current))
+                        sent.Add(current);
+                }
+                // Chrome can prompt for unsaved changes. Never retry or force a close.
+                for (int i = 0; i < 20 && !finished && sent.Any(t => t.Valid()); i++)
+                    await Task.Delay(120);
+                if (finished) return;
+                await Scan();
+                if (finished || fault) return;
+                int closed = 0;
+                foreach (var t in sent)
+                {
+                    if (t.Valid() || wins[t.slot] != null) continue;
+                    picks[t.slot] = false;
+                    DrawCheck(t.slot);
+                    closed++;
+                }
+                message = closed == targets.Length
+                    ? String.Format(closed == 1 ? "Closed {0} window." : "Closed {0} windows.", closed)
+                    : String.Format("Closed {0} of {1}. Check Chrome for prompts or changed windows.", closed, targets.Length);
+            }
+            catch (Exception)
+            {
+                message = "Couldn’t finish closing windows. Check Chrome.";
+            }
+            finally
+            {
+                busy = false;
+                if (!finished) Paint();
+            }
         }
 
         async void Launch(int n)
@@ -205,6 +316,11 @@ namespace MuseDesk
         void ArrangeOpen()
         {
             int[] group = Picked();
+            if (group.Length > MaxVisible)
+            {
+                group = Opened().Where(n => picks[n]).ToArray();
+                if (group.Length == 0) return;
+            }
             if (group.Length == 0)
             {
                 group = Opened();
@@ -223,8 +339,8 @@ namespace MuseDesk
 
         void BackgroundBatch()
         {
-            bool selected = picks.Any(p => p);
-            RunBatch(selected ? Picked() : Opened(), selected, true);
+            int[] group = Picked();
+            RunBatch(group.Length == 0 ? Opened() : group, group.Length > 0 && group.Length <= MaxVisible, true);
         }
 
         async void RunBatch(int[] slots, bool start, bool background)
@@ -262,10 +378,10 @@ namespace MuseDesk
             var group = slots.Where(i => i > 0 && i <= Total).Distinct().OrderBy(i => i).ToArray();
             if (group.Length == 0)
                 return;
-            // Park all is the only operation allowed to affect more than nine.
+            // Only minimizing existing windows is exempt from the launch and tile limit.
             if ((start || !background) && group.Length > MaxVisible)
             {
-                Notify("Select up to nine accounts across all pages.");
+                Notify("Select page to open up to nine accounts.");
                 return;
             }
             busy = true;

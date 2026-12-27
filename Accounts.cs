@@ -14,7 +14,7 @@ namespace MuseDesk
     {
         int page, pageCount = 1, matchCount;
         int[] pageSlots = new int[0];
-        Button addAccount, previousPage, nextPage, resetSearch;
+        Button addAccount, previousPage, nextPage, resetSearch, selectPage, clearSelection;
         TextBox search;
         TextBlock pageNumber, selectionText, searchHint;
 
@@ -58,6 +58,10 @@ namespace MuseDesk
 
             var pages = Add(footer, Row());
             DockPanel.SetDock(pages, Dock.Right);
+            selectPage = Add(pages, Btn("Select page", SelectPage, null, "CCFFFFFF", violet, 36));
+            selectPage.Padding = M(12, 0, 12);
+            selectPage.Margin = M(0, 0, 8);
+            selectPage.ToolTip = "Replace your selection with just the cards on this page";
             previousPage = Add(pages, Btn("", () => GoToPage(page - 1), "M15,5L8,12L15,19", white, ink, 36));
             Hint(previousPage, "Previous page (Page Up)");
             pageNumber = Add(pages, Txt("", 14, ink, true));
@@ -66,15 +70,21 @@ namespace MuseDesk
             pageNumber.TextAlignment = TextAlignment.Center;
             nextPage = Add(pages, Btn("", () => GoToPage(page + 1), "M9,5L16,12L9,19", white, ink, 36));
             Hint(nextPage, "Next page (Page Down)");
-            selectionText = Add(footer, Txt("", 13, muted, true));
+            var summary = Add(footer, new DockPanel { Margin = M(0, 0, 12) });
+            clearSelection = Add(summary, Btn("", ClearPicks, close, soft, violet, 28));
+            DockPanel.SetDock(clearSelection, Dock.Right);
+            Hint(clearSelection, "Clear selection (Esc)");
+            selectionText = Add(summary, Txt("", 13, muted, true));
             selectionText.TextAlignment = TextAlignment.Center;
-            selectionText.Margin = M(6, 0, 16);
+            selectionText.Margin = M(0, 0, 4);
         }
 
         bool HandlePageKeys(KeyEventArgs e)
         {
             if (editBox != null || veil.IsVisible) return false;
-            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && !search.IsKeyboardFocusWithin)
+                SelectMatches();
+            else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
             {
                 search.Focus();
                 search.SelectAll();
@@ -104,20 +114,25 @@ namespace MuseDesk
             BatchControls();
         }
 
-        void UpdatePager()
+        void UpdatePager(int[] selectedIds)
         {
             addAccount.IsEnabled = !busy;
             previousPage.IsEnabled = page > 0;
             nextPage.IsEnabled = page + 1 < pageCount;
             pageNumber.Text = (page + 1) + " / " + pageCount;
-            var selectedIds = Picked();
-            selectionText.Text = selectedIds.Length > 0
-                ? selectedIds.Length + " / " + MaxVisible + " selected    ·    " +
-                    String.Join(", ", selectedIds.Select(n => n.ToString("00")))
+            int count = selectedIds.Length;
+            clearSelection.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            clearSelection.IsEnabled = !busy;
+            selectPage.IsEnabled = !busy && pageSlots.Length > 0;
+            string ids = String.Join(", ", selectedIds.Take(9).Select(n => n.ToString("00")));
+            selectionText.Text = count > 0
+                ? count + " selected" + (count > MaxVisible ? "  ·  Max 9 to open" : "  ·  " + ids)
                 : search.Text.Trim().Length != 0
                     ? matchCount + (matchCount == 1 ? " result" : " results")
-                    : "Select up to 9 across pages";
-            selectionText.ToolTip = selectionText.Text;
+                    : "Open up to 9 at once";
+            selectionText.ToolTip = count > MaxVisible
+                ? ids + " …  " + "Select page to open up to nine accounts."
+                : selectionText.Text;
         }
 
         bool Matches(int n, string query)

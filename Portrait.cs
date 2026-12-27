@@ -381,6 +381,7 @@ namespace MuseDesk
 
         void Dismiss()
         {
+            confirmClose = null;
             veil.Visibility = Visibility.Collapsed;
             veil.Children.Clear();
             modal = null;
@@ -399,9 +400,9 @@ namespace MuseDesk
             string[] list =
             {
                 "Open accounts",
-                "Add accounts as needed. Search by name, label or number. Select up to nine across pages, then choose Open & tile. Esc clears the selection.",
-                "Park windows",
-                "At nine visible windows, opening another parks one outside your group. Park minimizes selected accounts or all open windows. Parked windows still use memory.",
+                "Select all covers every page in the current view or search. Select page picks just this page. Open & tile accepts up to nine accounts. Esc clears the selection.",
+                "Park or close",
+                "Park keeps windows in memory. With more than nine selected, it only minimizes open windows. Close selected lets you review the list before closing, including parked windows.",
                 "Names and labels",
                 "Click a name or label to edit. Enter saves and Esc cancels. Labels can have their own colors.",
                 "Avatar packs",

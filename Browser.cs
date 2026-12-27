@@ -70,6 +70,10 @@ namespace MuseDesk
         static extern IntPtr GetWindow(IntPtr w, int arg);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         internal static extern int GetClassName(IntPtr w, StringBuilder s, int len);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetWindowText(IntPtr w, StringBuilder s, int len);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool PostMessage(IntPtr w, uint msg, IntPtr wp, IntPtr lp);
         [DllImport("user32.dll")]
         internal static extern uint GetWindowThreadProcessId(IntPtr w, out int id);
         [DllImport("user32.dll")]
@@ -108,8 +112,9 @@ namespace MuseDesk
                 FlashWindow(h, true);
         }
 
-        static int Identify(string cmd, int slotLimit)
+        static int Identify(string cmd, int slotLimit, out bool appMode)
         {
+            appMode = false;
             if (String.IsNullOrEmpty(cmd))
                 return 0;
             int count, slot = 0;
@@ -119,11 +124,17 @@ namespace MuseDesk
             try
             {
                 const string key = "--user-data-dir=";
+                bool seenApp = false;
                 for (int i = 1; i < count; i++)
                 {
                     string arg = Marshal.PtrToStringUni(Marshal.ReadIntPtr(a, i * IntPtr.Size));
                     if (arg.StartsWith("--type=", StringComparison.Ordinal))
                         return 0;
+                    if (arg.StartsWith("--app=", StringComparison.Ordinal))
+                    {
+                        appMode = !seenApp && String.Equals(arg, "--app=" + Site, StringComparison.Ordinal);
+                        seenApp = true;
+                    }
                     if (arg.StartsWith(key, StringComparison.Ordinal))
                     {
                         // Parse one candidate per process. Only accept our exact, canonical slot path.
@@ -148,13 +159,22 @@ namespace MuseDesk
         internal class Target
         {
             public int pid, slot;
-            public bool appMode;
+            public bool appMode, singleWindow;
             public IntPtr handle;
             public bool Valid()
             {
                 int id;
                 return IsWindowVisible(handle) && GetWindowThreadProcessId(handle, out id) != 0 && id == pid;
             }
+        }
+
+        static bool ChromeWindow(IntPtr h)
+        {
+            if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) // GW_OWNER
+                return false;
+            var name = new StringBuilder(100);
+            GetClassName(h, name, name.Capacity);
+            return name.ToString() == "Chrome_WidgetWin_1";
         }
 
         internal static Target[] Find(Target[] previous)
@@ -168,13 +188,13 @@ namespace MuseDesk
                 foreach (ManagementObject row in results)
                     using (row)
                     {
-                        int slot = Identify(row["CommandLine"] as string, windows.Length);
+                        bool appMode;
+                        int slot = Identify(row["CommandLine"] as string, windows.Length, out appMode);
                         if (slot > 0)
                         {
                             int id = Convert.ToInt32(row["ProcessId"]);
                             map[id] = slot;
-                            string cmd = (string)row["CommandLine"];
-                            if (cmd.IndexOf("--app=\"" + Site + "\"", StringComparison.OrdinalIgnoreCase) >= 0 || (cmd + " ").IndexOf("--app=" + Site + " ", StringComparison.OrdinalIgnoreCase) >= 0)
+                            if (appMode)
                                 appProcesses.Add(id);
                         }
                     }
@@ -186,23 +206,47 @@ namespace MuseDesk
             {
                 int id, slot;
                 GetWindowThreadProcessId(h, out id);
-                if (!map.TryGetValue(id, out slot) || !IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero)
+                if (!map.TryGetValue(id, out slot) || !ChromeWindow(h))
                     return true;
-                StringBuilder c = new StringBuilder(100);
-                GetClassName(h, c, c.Capacity);
-                if (c.ToString() != "Chrome_WidgetWin_1")
-                    return true;
+                // A second top-level window makes the account ambiguous for closing,
+                // even if we can keep tracking the original window for tiling.
+                bool single = windows[slot] == null;
+                if (!single)
+                    windows[slot].singleWindow = false;
                 if (windows[slot] == null || (previous[slot] != null && previous[slot].handle == h))
                     windows[slot] = new Target
                     {
                         pid = id,
                         slot = slot,
                         handle = h,
-                        appMode = appProcesses.Contains(id)
+                        appMode = appProcesses.Contains(id),
+                        singleWindow = single
                     };
                 return true;
             }, IntPtr.Zero);
             return windows;
+        }
+
+        internal static bool CanClose(Target t)
+        {
+            if (t == null || t.slot < 1 || !t.appMode || !t.singleWindow || !t.Valid() || !ChromeWindow(t.handle))
+                return false;
+            var text = new StringBuilder(192);
+            if (GetWindowText(t.handle, text, text.Capacity) <= 0)
+                return false;
+            string title = text.ToString().Trim();
+#if TEST
+            return title.StartsWith("Test ", StringComparison.Ordinal) && title.EndsWith(" window", StringComparison.Ordinal);
+#else
+            return title == "Muse" || title == "Muse — Your Personal AI Agent from Meta" || title == "Muse - Your Personal AI Agent from Meta";
+#endif
+        }
+
+        // Ask Chrome to close only this window. Chrome may prompt or decline.
+        internal static bool RequestClose(Target t)
+        {
+            const uint WM_CLOSE = 0x0010;
+            return CanClose(t) && PostMessage(t.handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
         }
 
         internal static void Park(Target t)

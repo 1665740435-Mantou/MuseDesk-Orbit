@@ -290,14 +290,22 @@ namespace MuseDesk
                     countText = count;
             }
 
-            var actions = Add(controls, Row());
-            actions.HorizontalAlignment = H.Right;
+            var tools = Add(controls, new Viewbox
+            {
+                HorizontalAlignment = H.Right, StretchDirection = StretchDirection.DownOnly,
+                Margin = M(285)
+            });
+            var actions = Row();
+            tools.Child = actions;
             maskButton = Add(actions, Btn("", ToggleMask, null, "CCFFFFFF", muted, 40));
             maskButton.Width = 42;
             maskButton.Margin = M(0, 0, 9);
             EyeIcon();
-            pickAll = Add(actions, Btn("Select page", ToggleAll, null, "DDFFFFFF", ink, 42));
+            pickAll = Add(actions, Btn("Select all", ToggleAll, null, "DDFFFFFF", ink, 42));
             pickAll.Margin = M(0, 0, 9);
+            closeBatch = Add(actions, Btn("Close selected", ReviewClose, "M5,5L19,19 M19,5L5,19", "EEFFF4F5", "A72C46", 42));
+            closeBatch.BorderBrush = B("F2CFD9");
+            closeBatch.Margin = M(0, 0, 9);
             layout = Add(actions, Btn("Tile open", ArrangeOpen, tilesIcon, "DDFFFFFF", "433D60", 42));
             layout.BorderBrush = B("CCFFFFFF");
             layout.ToolTip = "Tile all open Muse windows in account order";

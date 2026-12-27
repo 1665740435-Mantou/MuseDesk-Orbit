@@ -223,8 +223,10 @@ namespace MuseDesk
             Click(previousPage);
             Check(Picked().SequenceEqual(new[] { 1, 10 }) && tiles[10] == null, "cross-page selection");
             for (int i = 2; i <= 8; i++) Click(tiles[i].pick);
+            Check(Picked().Length == 9 && launchAll.IsEnabled, "allow nine selected accounts to launch");
             Click(tiles[9].pick);
-            Check(Picked().Length == 9 && !picks[9], "reject tenth selection");
+            Check(Picked().Length == 10 && picks[9] && !launchAll.IsEnabled && !closeBatch.IsEnabled,
+                "allow ten selections but never launch ten or close unopened slots");
             Click(pickAll);
             Check(Picked().Length == 0, "clear hidden selections");
             Click(nextPage);
@@ -241,6 +243,12 @@ namespace MuseDesk
             Click(tiles[12].pick);
             search.Text = "calendar";
             Check(pageSlots.SequenceEqual(new[] { 2 }) && picks[12], "search label without losing selection");
+            Click(pickAll);
+            Check(Picked().SequenceEqual(new[] { 2 }), "select matching label only, replacing hidden selection");
+            Click(clearSelection);
+            Check(Picked().Length == 0, "explicit clear selection");
+            search.Text = "ASPEN";
+            Click(tiles[12].pick);
             search.Text = "18";
             Check(pageSlots.SequenceEqual(new[] { 18 }), "search by number");
             search.Text = "example.com";
@@ -360,13 +368,21 @@ namespace MuseDesk
                 Click(tiles[1].pick);
                 Click(tiles[4].pick);
                 Click(tiles[7].pick);
+                Check(Picked().SequenceEqual(new[] { 1, 4, 7, 12 }), "four selections across two pages");
                 await Task.Delay(350);
                 Snapshot("Selected");
                 Click(pickAll);
-                Check(Picked().Length == 0, "clear all");
+                Check(Picked().SequenceEqual(Enumerable.Range(1, 18)) && !launchAll.IsEnabled,
+                    "one click expands partial selection to every page");
+                Click(nextPage);
+                Check(pageSlots.All(n => picks[n]), "full selection includes next page");
+                Click(selectPage);
+                Check(Picked().SequenceEqual(Enumerable.Range(10, 9)) && launchAll.IsEnabled,
+                    "select page replaces full selection with nine visible accounts");
+                Click(previousPage);
                 Click(pickAll);
-                Check(Picked().Length == 9, "pick all");
                 Click(pickAll);
+                Check(Picked().Length == 0, "toggle full selection off");
                 Click(tiles[6].rename);
                 editBox.Text = "Studio";
                 FinishEdit(true);
@@ -443,7 +459,17 @@ namespace MuseDesk
                 Click(tiles[1001].pick);
                 GoToPage(0);
                 Check(picks[1001] && Picked().Length == 1 && grid.Children.Count == 9, "selection beyond three digits");
-                ClearPicks();
+                Click(pickAll);
+                Check(Picked().Length == 1001 && !launchAll.IsEnabled && tiles.Count(t => t != null) == 9,
+                    "select 1,001 accounts without creating hidden cards");
+                Click(clearSelection);
+                search.Text = "10";
+                var numbered = Enumerable.Range(1, 1001).Where(n => n.ToString("00").Contains("10")).ToArray();
+                Click(pickAll);
+                Check(numbered.Length > 9 && Picked().SequenceEqual(numbered), "select every search result across pages");
+                Click(resetSearch);
+                Check(Picked().SequenceEqual(numbered), "clearing the search keeps the selected results");
+                Click(clearSelection);
                 Save(normal);
                 Read();
             }
@@ -518,7 +544,7 @@ namespace MuseDesk
                 await AwaitBatch();
                 Check(!Browser.IsIconic(wins[7].handle) && Picked().All(i => Browser.IsIconic(wins[i].handle)), "selective background");
                 ClearPicks();
-                Click(pickAll);
+                Click(Total > MaxVisible ? selectPage : pickAll);
                 Click(launchAll);
                 await AwaitBatch();
                 Check(Opened().Length == 9 && wins.Where(t => t != null).Select(t => t.pid).Distinct().Count() == 9, "9 separate windows");
@@ -571,6 +597,7 @@ namespace MuseDesk
                 Click(parkButton);
                 await AwaitBatch();
                 Check(Opened().Length == 11 && Opened().All(i => Browser.IsIconic(wins[i].handle)), "no selection parks all open windows");
+                await TestCloseGroup();
             }
             finally
             {
@@ -578,6 +605,77 @@ namespace MuseDesk
                     if (t != null && t.Valid())
                         PostMessage(t.handle, 16, IntPtr.Zero, IntPtr.Zero);
             }
+        }
+
+        async Task TestCloseGroup()
+        {
+            WindowState = WindowState.Normal;
+            while (Total < 12) AddProfile("Test " + (Total + 1));
+            GoToPage(1);
+            Click(pickAll);
+            Check(Picked().Length == Total && !launchAll.IsEnabled && parkButton.IsEnabled,
+                "more than nine selected cannot launch together");
+            Click(parkButton);
+            await AwaitBatch();
+            Check(Opened().SequenceEqual(Enumerable.Range(1, 11)) && Opened().All(i => Browser.IsIconic(wins[i].handle)),
+                "large park group never starts closed accounts");
+            Click(clearSelection);
+            Check(!closeBatch.IsEnabled, "no selection cannot close windows");
+            Click(tiles[10].open);
+            await AwaitBatch();
+            Check(!Browser.IsIconic(wins[10].handle) && Browser.IsIconic(wins[1].handle), "restore one window for mixed close");
+            var t = wins[10];
+            var invalid = new Browser.Target { slot = 10, pid = t.pid, handle = t.handle, singleWindow = true };
+            Check(Browser.CanClose(t) && !Browser.CanClose(invalid), "reject non-app browser windows");
+            invalid.appMode = true;
+            invalid.singleWindow = false;
+            Check(!Browser.CanClose(invalid), "reject ambiguous windows");
+            invalid.singleWindow = true;
+            invalid.pid = -1;
+            Check(!Browser.CanClose(invalid), "reject stale window identities");
+            Click(tiles[10].pick);
+            Click(tiles[12].pick);
+            Click(previousPage);
+            Click(tiles[1].pick);
+            Click(tiles[9].pick);
+            var prior = Opened().ToDictionary(n => n, n => wins[n].handle);
+            Activate();
+            Check(closeBatch.IsEnabled, "selected active and parked windows can close together");
+            Click(closeBatch);
+            await Task.Delay(350);
+            Check(veil.IsVisible && confirmClose != null && confirmClose.IsEnabled, "review the close group first");
+            Snapshot("CloseGroup");
+            Dismiss();
+            await Scan();
+            Check(Picked().SequenceEqual(new[] { 1, 9, 10, 12 }) && prior.All(k => wins[k.Key] != null && wins[k.Key].handle == k.Value),
+                "cancelling leaves the exact selection and all windows intact");
+            Click(closeBatch);
+            Click(confirmClose);
+            await AwaitBatch();
+            var remaining = prior.Keys.Except(new[] { 1, 9, 10 }).OrderBy(n => n).ToArray();
+            Check(Opened().SequenceEqual(remaining) && remaining.All(n => wins[n].handle == prior[n] && Browser.IsIconic(prior[n])),
+                "close only checked active and parked windows across pages");
+            Check(Picked().SequenceEqual(new[] { 12 }) && !closeBatch.IsEnabled && wins[12] == null,
+                "unopened selection stays checked without launching");
+
+            // Reopen only the three just closed to exercise a confirmed group larger than nine.
+            Click(clearSelection);
+            Click(tiles[1].pick);
+            Click(tiles[9].pick);
+            Click(nextPage);
+            Click(tiles[10].pick);
+            Click(parkButton);
+            await AwaitBatch();
+            Click(clearSelection);
+            Click(tabs[1]);
+            Click(pickAll);
+            Check(Picked().SequenceEqual(Enumerable.Range(1, 11)) && closeBatch.IsEnabled && !launchAll.IsEnabled,
+                "select all eleven open accounts, excluding closed slots");
+            Click(closeBatch);
+            Click(confirmClose);
+            await AwaitBatch();
+            Check(!fault && Opened().Length == 0 && Picked().Length == 0 && blank.IsVisible && !closeBatch.IsEnabled,
+                "confirmed close of eleven windows leaves open view empty");
         }
 
         [DllImport("user32.dll")]

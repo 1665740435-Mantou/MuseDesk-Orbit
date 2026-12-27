@@ -1,6 +1,6 @@
 # MuseDesk
 
-Keep as many [Muse](https://muse.ai/) accounts as you need on Windows. Select **up to nine** across pages and tile them in one click. Each numbered account uses a separate Chrome profile.
+Manage as many [Muse](https://muse.ai/) accounts as you need from one Windows dashboard. Each account has its own Chrome profile, so you can stay signed in to several accounts at once. **Select all** across pages, open and tile up to nine windows at a time, or **close a whole group** without deleting your saved accounts.
 
 **[Download for Windows x64](https://github.com/1665740435-Mantou/MuseDesk/releases/latest)** · [Avatar packs](#bring-your-own-avatar-pack) · [Build from source](#build-from-source) · [GPL-3.0-only](LICENSE)
 
@@ -14,23 +14,35 @@ Keep as many [Muse](https://muse.ai/) accounts as you need on Windows. Select **
 4. Click **Open** on a card to sign in on the Muse website. Click a name or label to edit it. Enter saves and Esc cancels.
 5. Use the arrows or Page Up and Page Down to browse nine cards per page. Press Ctrl+F to find an account by name, label or number. Email addresses are excluded from search.
 
-**Upgrading from 2.4** — Close the old manager and launch the new executable. It reads your existing accounts and keeps the same Chrome directories. New accounts receive consecutive numbers starting at 10. There is no fixed account limit. Storage and performance depend on your PC.
+**Upgrading from 2.4 or 2.5** — Close the old manager and launch the new executable. It reads your existing accounts and keeps the same Chrome directories. New accounts receive consecutive numbers starting at 10. There is no fixed account limit. Storage and performance depend on your PC.
 
-## Select and arrange windows
+## Manage windows in batches
 
-Selections follow you across pages, searches and tabs. The footer lists selected numbers, including accounts outside the current page. If opening or restoring a group would put more than nine windows on screen, MuseDesk minimizes just enough windows outside the group, starting with the highest number. Minimized windows stay signed in and still use memory. The limit applies to operations in MuseDesk. Windows can still be restored manually from the Windows taskbar.
+**To close every open Muse window**, clear the search, choose the **Open** tab, click **Select all**, then **Close selected**. Review the account numbers and confirm. This works across all pages, including parked windows. Save unfinished work first.
+
+**To open one page**, click **Select page** at the bottom, then **Open & tile**. For a custom group, check individual cards on any page.
+
+Manual selections follow you across pages, searches and tabs. **Select all** and **Select page** each replace the previous selection. The nine-window limit applies to opening and tiling. You can select and close larger groups.
+
+### Window behavior
+
+The footer shows the total selected across pages. If opening or restoring a group would put more than nine windows on screen, MuseDesk minimizes just enough windows outside the group, starting with the highest number. Minimized windows stay signed in and still use memory. The limit applies to operations in MuseDesk. Windows can still be restored manually from the Windows taskbar.
 
 | Control | Behavior |
 | --- | --- |
-| **Select page** | Select the cards on this page. **Clear** removes all selections, including those on other pages. |
+| **Select all** | Select every account in the current tab or search across all pages. Use **Ctrl+A** outside text fields. Click **Deselect all** or press Esc to clear the selection. |
+| **Select page** | Select only the cards on the current page, up to nine. |
+| **Close selected** | Review account numbers, then ask Chrome to close those open or parked windows. Closed accounts stay saved. Windows outside the selection stay open. |
 | **Open & tile** | Open the selected accounts, reuse existing windows, and tile them in slot order on the manager’s monitor. |
 | **Tile open** | Arrange selected windows that are already open. With no selection, arrange all open Muse windows. When more than nine are running, arrange only visible ones or select a group. |
-| **Park** | Open selected accounts minimized. With no selection, minimize all open Muse windows. Parked windows still use memory. |
+| **Park** | With one to nine selected, open or minimize them in the background. With more than nine selected, minimize only those already open. With no selection, minimize all open Muse windows. |
 | **Restore** | Bring a parked window back without starting a second one. |
 | **Profile titles** | Show an avatar and name over recognized Muse title bars. Click to switch to Chrome titles. |
 | **Eye icon** | Reveal or hide every email row. Saved email addresses start hidden each time you run the app. |
 
-Press Esc on the dashboard to clear the selection. In the search box, Esc clears the search first. Closing MuseDesk leaves Chrome windows running and removes the custom titles. Close a Chrome window to end that session’s window. Chrome may keep you signed in for next time.
+**Close selected** skips windows it cannot reliably identify, including accounts with multiple Chrome windows or an unrecognized page title. Chrome may ask you to save changes or keep a window open. MuseDesk never force-quits Chrome. Check the result before leaving your computer.
+
+Press Esc on the dashboard to clear the selection. In the search box, Esc clears the search first. Closing MuseDesk leaves Chrome windows running and removes the custom titles. Chrome may keep you signed in for next time.
 
 ## Bring your own avatar pack
 
@@ -88,7 +100,7 @@ Get-Content .\qa.log
 
 The preview draws sample landscapes and exercises avatar matching, persistence, editing, email masking, search and cross-page selection with up to 1,001 test accounts. It writes screenshots and a fresh `qa.log` in the working directory. Failures write `error.txt`.
 
-Optional checks open up to 11 real Chrome windows with a local test page and separate test profiles. Run them on an interactive Windows desktop with enough space for a 3 × 3 grid. Read `qa.log` after each run.
+Optional checks open up to 11 real Chrome windows with a local test page and separate test profiles. Run them on an interactive Windows desktop with enough space for a 3 × 3 grid. The batch check verifies cancellation, closing a mix of visible and parked windows, preserving unselected windows and closing 11 windows across pages. Read `qa.log` after each run.
 
 ```powershell
 Start-Process -FilePath .\Preview.exe -ArgumentList batch -Wait
