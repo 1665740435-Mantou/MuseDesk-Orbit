@@ -11,7 +11,7 @@ using System.Reflection;
 [assembly: AssemblyTitle("MuseDesk")]
 [assembly: AssemblyDescription("A desktop window manager for Muse accounts")]
 [assembly: AssemblyCopyright("Copyright 2026 1665740435-Mantou. GPL-3.0-only.")]
-[assembly: AssemblyVersion("2.4.0.0")]
+[assembly: AssemblyVersion("2.5.0.0")]
 
 namespace MuseDesk
 {
@@ -24,18 +24,21 @@ namespace MuseDesk
 
     partial class Desk : Window
     {
-        Profile[] profiles = new Profile[10];
-        Browser.Target[] wins = new Browser.Target[10];
-        DateTime[] deadline = new DateTime[10];
+        const int MaxVisible = 9;
+        const int InitialAccounts = 9;
+        int Total { get { return profiles.Length - 1; } }
+        Profile[] profiles = new Profile[InitialAccounts + 1];
+        Browser.Target[] wins;
+        DateTime[] deadline;
         bool busy = true, fault = false, checking = false, finished = false;
         string message = "";
         DispatcherTimer poll = new DispatcherTimer();
         static readonly string file = Path.Combine(Browser.Home, "names.xml");
-        void Save()
+        void Save(Profile[] data = null)
         {
             Directory.CreateDirectory(Browser.Home);
             using (var f = File.Create(file + ".tmp"))
-                new XmlSerializer(typeof(Profile[])).Serialize(f, profiles);
+                new XmlSerializer(typeof(Profile[])).Serialize(f, data ?? profiles);
             if (File.Exists(file))
                 File.Replace(file + ".tmp", file, null);
             else
@@ -48,19 +51,33 @@ namespace MuseDesk
             {
                 using (var f = File.OpenRead(file))
                     profiles = (Profile[])new XmlSerializer(typeof(Profile[])).Deserialize(f);
-                if (profiles == null || profiles.Length != 10)
+                if (profiles == null || profiles.Length < 2)
                     throw new InvalidDataException("Invalid local account data.");
             }
 
-            for (int i = 1; i < 10; i++)
+            for (int i = 1; i <= Total; i++)
                 if (profiles[i] == null)
                     profiles[i] = new Profile();
+            ResizeSlots();
+        }
+
+        // Slot zero stays reserved for compatibility with earlier names.xml files.
+        // Appending never renumbers an account or changes its Chrome directory.
+        void ResizeSlots()
+        {
+            int capacity = profiles.Length;
+            Array.Resize(ref wins, capacity);
+            Array.Resize(ref deadline, capacity);
+            Array.Resize(ref tiles, capacity);
+            Array.Resize(ref picks, capacity);
+            Array.Resize(ref captions, capacity);
+            Array.Resize(ref avatarCache, capacity);
         }
 
         void Paint()
         {
             int count = 0, waiting = 0;
-            for (int n = 1; n <= 9; n++)
+            for (int n = 1; n <= Total; n++)
             {
                 bool live = wins[n] != null;
                 if (live)
@@ -78,7 +95,8 @@ namespace MuseDesk
                 bool pending = deadline[n] != DateTime.MinValue;
                 if (pending)
                     waiting++;
-                PaintTile(n, live, pending);
+                if (tiles[n] != null)
+                    PaintTile(n, live, pending);
             }
 
             UpdateControls(count, waiting);
@@ -101,7 +119,10 @@ namespace MuseDesk
             try
             {
                 var before = wins;
-                wins = await Task.Run(() => Browser.Find(before));
+                var found = await Task.Run(() => Browser.Find(before));
+                // A new account may have been saved during the WMI query.
+                Array.Resize(ref found, profiles.Length);
+                wins = found;
                 fault = false;
             }
             catch (Exception)
@@ -114,32 +135,6 @@ namespace MuseDesk
                 Paint();
                 SyncCaptions();
             }
-        }
-
-        void Launch(int n)
-        {
-            if (busy || fault || deadline[n] != DateTime.MinValue)
-                return;
-            message = "";
-            if (wins[n] != null && wins[n].Valid())
-            {
-                Browser.Focus(wins[n].handle);
-                PaintSoon();
-                return;
-            }
-
-            wins[n] = null;
-            try
-            {
-                Browser.Open(n);
-                deadline[n] = DateTime.UtcNow.AddSeconds(25);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, ex.Message, "Could not open window");
-            }
-
-            Paint();
         }
 
         Desk()

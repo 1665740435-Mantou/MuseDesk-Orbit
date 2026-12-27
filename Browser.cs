@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Management;
 using System.Runtime.InteropServices;
@@ -25,7 +26,7 @@ namespace MuseDesk
 
         internal static string Folder(int n)
         {
-            return Path.Combine(Home, "Profiles", n.ToString("00"));
+            return Path.Combine(Home, "Profiles", n.ToString("00", CultureInfo.InvariantCulture));
         }
 
         internal static string Chrome()
@@ -107,7 +108,7 @@ namespace MuseDesk
                 FlashWindow(h, true);
         }
 
-        static int Identify(string cmd)
+        static int Identify(string cmd, int slotLimit)
         {
             if (String.IsNullOrEmpty(cmd))
                 return 0;
@@ -125,9 +126,14 @@ namespace MuseDesk
                         return 0;
                     if (arg.StartsWith(key, StringComparison.Ordinal))
                     {
-                        for (int n = 1; n <= 9; n++)
-                            if (String.Equals(arg.Substring(key.Length), Folder(n), StringComparison.OrdinalIgnoreCase))
-                                slot = n;
+                        // Parse one candidate per process. Only accept our exact, canonical slot path.
+                        string path = arg.Substring(key.Length);
+                        int start = path.LastIndexOf(Path.DirectorySeparatorChar) + 1;
+                        if (slot != 0 || start == 0 ||
+                            !Int32.TryParse(path.Substring(start), NumberStyles.None, CultureInfo.InvariantCulture, out slot) ||
+                            slot < 1 || slot >= slotLimit ||
+                            !String.Equals(path, Folder(slot), StringComparison.OrdinalIgnoreCase))
+                            return 0;
                     }
                 }
 
@@ -153,7 +159,7 @@ namespace MuseDesk
 
         internal static Target[] Find(Target[] previous)
         {
-            Target[] windows = new Target[10];
+            Target[] windows = new Target[previous.Length];
             Dictionary<int, int> map = new Dictionary<int, int>();
             HashSet<int> appProcesses = new HashSet<int>();
             using (var search = new ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='chrome.exe' AND CommandLine LIKE '%MuseDesk%' AND NOT CommandLine LIKE '%--type=%'"))
@@ -162,7 +168,7 @@ namespace MuseDesk
                 foreach (ManagementObject row in results)
                     using (row)
                     {
-                        int slot = Identify(row["CommandLine"] as string);
+                        int slot = Identify(row["CommandLine"] as string, windows.Length);
                         if (slot > 0)
                         {
                             int id = Convert.ToInt32(row["ProcessId"]);

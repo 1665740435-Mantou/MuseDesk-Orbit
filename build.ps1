@@ -19,7 +19,7 @@ $opts = @(
 )
 $sources = @(
     'Program.cs', 'View.cs', 'Batch.cs', 'Browser.cs', 'Captions.cs',
-    'TileLayout.cs', 'Portrait.cs', 'AvatarPack.cs', 'PackView.cs'
+    'TileLayout.cs', 'Portrait.cs', 'AvatarPack.cs', 'PackView.cs', 'Accounts.cs'
 )
 if ($Preview) {
     $opts += '/define:PREVIEW,TEST'

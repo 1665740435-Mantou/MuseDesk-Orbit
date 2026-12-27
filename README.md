@@ -1,28 +1,36 @@
 # MuseDesk
 
-Open up to nine [Muse](https://muse.ai/) accounts in separate Chrome windows on Windows. Pick a few accounts for the task at hand and tile their windows in one click. Each numbered slot keeps its own Chrome profile.
+Keep as many [Muse](https://muse.ai/) accounts as you need on Windows. Select **up to nine** across pages and tile them in one click. Each numbered account uses a separate Chrome profile.
 
 **[Download for Windows x64](https://github.com/1665740435-Mantou/MuseDesk/releases/latest)** · [Avatar packs](#bring-your-own-avatar-pack) · [Build from source](#build-from-source) · [GPL-3.0-only](LICENSE)
 
-![The MuseDesk dashboard with three selected accounts, color labels, masked email fields and sample landscape avatars](docs/accounts.png)
+![The MuseDesk dashboard with four accounts selected across two pages, color labels, masked email fields and sample landscape avatars](docs/accounts.png)
 
 ## Get started
 
 1. Use Windows 10 or 11 x64 with .NET Framework 4.8 and Google Chrome installed in a standard location.
 2. Download the Windows ZIP from Releases, extract it, and run `MuseDesk.exe`. The executable is unsigned. You can also build it locally.
-3. Click **Open** on a card and sign in on the Muse website. Repeat for other accounts. MuseDesk starts without launching any accounts.
-4. Click a name or label to edit it. Press Enter to save or Esc to cancel. Renaming a card keeps its Chrome profile in the same slot.
+3. Start with the original nine slots. Click **Add account** in the lower left to create another one. The display name is optional. Adding a slot leaves Chrome closed.
+4. Click **Open** on a card to sign in on the Muse website. Click a name or label to edit it. Enter saves and Esc cancels.
+5. Use the arrows or Page Up and Page Down to browse nine cards per page. Press Ctrl+F to find an account by name, label or number. Email addresses are excluded from search.
+
+**Upgrading from 2.4** — Close the old manager and launch the new executable. It reads your existing accounts and keeps the same Chrome directories. New accounts receive consecutive numbers starting at 10. There is no fixed account limit. Storage and performance depend on your PC.
+
+## Select and arrange windows
+
+Selections follow you across pages, searches and tabs. The footer lists selected numbers, including accounts outside the current page. If opening or restoring a group would put more than nine windows on screen, MuseDesk minimizes just enough windows outside the group, starting with the highest number. Minimized windows stay signed in and still use memory. The limit applies to operations in MuseDesk. Windows can still be restored manually from the Windows taskbar.
 
 | Control | Behavior |
 | --- | --- |
+| **Select page** | Select the cards on this page. **Clear** removes all selections, including those on other pages. |
 | **Open & tile** | Open the selected accounts, reuse existing windows, and tile them in slot order on the manager’s monitor. |
-| **Tile open** | Arrange selected windows that are already open. With no selection, arrange all open Muse windows. |
+| **Tile open** | Arrange selected windows that are already open. With no selection, arrange all open Muse windows. When more than nine are running, arrange only visible ones or select a group. |
 | **Park** | Open selected accounts minimized. With no selection, minimize all open Muse windows. Parked windows still use memory. |
 | **Restore** | Bring a parked window back without starting a second one. |
 | **Profile titles** | Show an avatar and name over recognized Muse title bars. Click to switch to Chrome titles. |
 | **Eye icon** | Reveal or hide every email row. Saved email addresses start hidden each time you run the app. |
 
-Press Esc on the dashboard to clear the selection. Closing MuseDesk leaves Chrome windows running and removes the custom titles. Close a Chrome window to end that session’s window. Chrome may keep you signed in for next time.
+Press Esc on the dashboard to clear the selection. In the search box, Esc clears the search first. Closing MuseDesk leaves Chrome windows running and removes the custom titles. Close a Chrome window to end that session’s window. Chrome may keep you signed in for next time.
 
 ## Bring your own avatar pack
 
@@ -30,7 +38,7 @@ Click **Avatar pack** and drop in a folder or ZIP. You can also use **Choose fol
 
 ![Avatar pack dialog with a local ZIP, matched account count and file naming rules](docs/avatar-pack.png)
 
-For a pack that works with any account names, use `01.png` through `09.png`. To follow a name when you move it between slots, name the file after the account instead.
+For a pack that works with any account names, use the slot number as the filename, such as `01.png`, `09.png`, `10.jpg` or `125.png`. To follow a name when you move it between slots, name the file after the account instead.
 
 | File | Match |
 | --- | --- |
@@ -52,7 +60,7 @@ MuseDesk stores its files under `%LOCALAPPDATA%\MuseDesk\`.
 
 | File or directory | Contents |
 | --- | --- |
-| `Profiles\01` … `Profiles\09` | Chrome-managed sessions, cookies and site data |
+| `Profiles\01`, `Profiles\02`, … | Chrome-managed sessions, cookies and site data |
 | `names.xml` | Display names, colored labels, optional plain-text emails and manually saved crops |
 | `avatar-pack.txt` | Location of the connected folder or ZIP |
 | `title-style.txt` | Title bar preference |
@@ -78,9 +86,9 @@ Start-Process -FilePath .\Preview.exe -Wait
 Get-Content .\qa.log
 ```
 
-The preview draws sample landscapes and exercises avatar matching, persistence, editing, email masking and selection. It writes screenshots and a fresh `qa.log` in the working directory. Failures write `error.txt`.
+The preview draws sample landscapes and exercises avatar matching, persistence, editing, email masking, search and cross-page selection with up to 1,001 test accounts. It writes screenshots and a fresh `qa.log` in the working directory. Failures write `error.txt`.
 
-Optional checks open real Chrome windows with a local test page and separate test profiles. Run them on an interactive Windows desktop with enough space for a 3 × 3 grid. Read `qa.log` after each run.
+Optional checks open up to 11 real Chrome windows with a local test page and separate test profiles. Run them on an interactive Windows desktop with enough space for a 3 × 3 grid. Read `qa.log` after each run.
 
 ```powershell
 Start-Process -FilePath .\Preview.exe -ArgumentList batch -Wait

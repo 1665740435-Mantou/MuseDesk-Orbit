@@ -136,9 +136,11 @@ namespace MuseDesk
 
         void RefreshPack()
         {
-            for (int n = 1; n <= 9; n++)
+            Array.Clear(avatarCache, 0, avatarCache.Length);
+            for (int n = 1; n <= Total; n++)
             {
-                DrawPortrait(n);
+                if (tiles[n] != null)
+                    DrawPortrait(n);
                 InvalidateCaption(n);
             }
         }

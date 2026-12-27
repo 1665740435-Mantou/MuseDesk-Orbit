@@ -135,8 +135,8 @@ namespace MuseDesk
                 Hint(disconnect, "Forget this location and keep your original files");
                 var current = Add(line, new StackPanel { VerticalAlignment = V.Center });
                 Add(current, Txt(Path.GetFileName(packPath.TrimEnd('\\', '/')), 15, ink, true));
-                int auto = Enumerable.Range(1, 9).Count(n => !profiles[n].Plain && String.IsNullOrEmpty(profiles[n].Image) && MatchPack(profiles[n], n) != null);
-                Add(current, Txt(pack.Count + (pack.Count == 1 ? " image" : " images") + "   ·   " + auto + " of 9 accounts matched", 13, muted));
+                int auto = Enumerable.Range(1, Total).Count(n => !profiles[n].Plain && String.IsNullOrEmpty(profiles[n].Image) && MatchPack(profiles[n], n) != null);
+                Add(current, Txt(pack.Count + (pack.Count == 1 ? " image" : " images") + "   ·   " + auto + " of " + Total + " accounts matched", 13, muted));
                 var samples = Add(body, Row());
                 samples.Margin = M(0, 10, 0, 0);
                 foreach (var item in pack.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Take(9))

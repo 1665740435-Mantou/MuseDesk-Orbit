@@ -270,7 +270,7 @@ namespace MuseDesk
                 Height = 100,
                 Clip = new EllipseGeometry(new Point(50, 50), 50, 50)
             };
-            int k = n - 1;
+            int k = (n - 1) % sky.Length;
             c.Background = Grad(sky[k], deep[k], 90);
             var lines = new Canvas
             {
@@ -311,7 +311,7 @@ namespace MuseDesk
             return pic;
         }
 
-        readonly BitmapSource[] avatarCache = new BitmapSource[10];
+        BitmapSource[] avatarCache;
         void DrawPortrait(int n)
         {
             var t = tiles[n];
@@ -399,9 +399,9 @@ namespace MuseDesk
             string[] list =
             {
                 "Open accounts",
-                "Each number has a separate Chrome profile. Select cards and click Open & tile to arrange them in number order. Esc clears your selection.",
+                "Add accounts as needed. Search by name, label or number. Select up to nine across pages, then choose Open & tile. Esc clears the selection.",
                 "Park windows",
-                "Park opens selected accounts minimized. With no selection, it minimizes all open Muse windows. They still use memory. Close them in Chrome to finish.",
+                "At nine visible windows, opening another parks one outside your group. Park minimizes selected accounts or all open windows. Parked windows still use memory.",
                 "Names and labels",
                 "Click a name or label to edit. Enter saves and Esc cancels. Labels can have their own colors.",
                 "Avatar packs",

@@ -197,6 +197,59 @@ namespace MuseDesk
             HidePreviewToast();
         }
 
+        async Task TestPaging()
+        {
+            Check(Total == 9 && pageCount == 1, "load original nine accounts");
+            var original = Browser.Folder(1);
+            Click(addAccount);
+            Dismiss();
+            Check(Total == 9, "cancel adding without changing profiles");
+            Click(tiles[1].pick);
+            Click(addAccount);
+            var input = (TextBox)body.Children.OfType<Border>().Single().Child;
+            input.Text = "Blue Hour";
+            await Task.Delay(260);
+            Snapshot("AddAccount");
+            var actions = (StackPanel)body.Children[body.Children.Count - 1];
+            Click(actions.Children.OfType<Button>().Single(b => b.IsDefault));
+            Check(Total == 10 && page == 1 && pageSlots.SequenceEqual(new[] { 10 }) && avatarCache[10] != null, "create tenth account with matched avatar");
+            Click(tiles[10].email);
+            editBox.Text = "test10@example.com";
+            FinishEdit(true);
+            Read();
+            Check(Total == 10 && profiles[10].Email == "test10@example.com" && profiles[1].Note == "Design" &&
+                profiles[1].Email == "muse1@example.com" && Browser.Folder(1) == original, "upgrade preserves account details and numbering");
+            Click(tiles[10].pick);
+            Click(previousPage);
+            Check(Picked().SequenceEqual(new[] { 1, 10 }) && tiles[10] == null, "cross-page selection");
+            for (int i = 2; i <= 8; i++) Click(tiles[i].pick);
+            Click(tiles[9].pick);
+            Check(Picked().Length == 9 && !picks[9], "reject tenth selection");
+            Click(pickAll);
+            Check(Picked().Length == 0, "clear hidden selections");
+            Click(nextPage);
+            Check(!tiles[10].address.Text.Contains("@"), "new page starts masked");
+            Click(maskButton);
+            Click(previousPage);
+            Check(tiles[1].address.Text == profiles[1].Email, "eye applies across pages");
+            Click(maskButton);
+            foreach (string name in new[] { "Lake", "Aspen", "Forest", "Cove", "Cliff", "Breeze", "Pine", "River" })
+                AddProfile(name);
+            Check(Total == 18 && pageSlots[0] == 10 && grid.Children.Count == 9, "second full page");
+            search.Text = "ASPEN";
+            Check(pageSlots.SequenceEqual(new[] { 12 }), "case-insensitive name search");
+            Click(tiles[12].pick);
+            search.Text = "calendar";
+            Check(pageSlots.SequenceEqual(new[] { 2 }) && picks[12], "search label without losing selection");
+            search.Text = "18";
+            Check(pageSlots.SequenceEqual(new[] { 18 }), "search by number");
+            search.Text = "example.com";
+            Check(pageSlots.Length == 0 && blank.IsVisible, "email excluded from search");
+            Click(resetSearch);
+            Check(page == 0 && pageSlots.Length == 9 && tiles[1] != null, "reset filter");
+            HidePreviewToast();
+        }
+
         async Task Preview()
         {
             poll.Stop();
@@ -242,6 +295,10 @@ namespace MuseDesk
             var zip = Path.Combine(temp, "Daybreak.zip");
             try
             {
+                profiles = new Profile[InitialAccounts + 1];
+                ResizeSlots();
+                for (int n = 1; n <= InitialAccounts; n++) profiles[n] = new Profile();
+                Paint();
                 await TestPacks(folder, zip);
                 Click(tiles[2].mark);
                 editBox.Text = "Calendar";
@@ -299,6 +356,7 @@ namespace MuseDesk
                 }
 
                 Check(masked, "no address in labels or tooltips");
+                await TestPaging();
                 Click(tiles[1].pick);
                 Click(tiles[4].pick);
                 Click(tiles[7].pick);
@@ -325,6 +383,7 @@ namespace MuseDesk
                 await Task.Delay(420);
                 Snapshot("Pack");
                 Dismiss();
+                Check(Total == 18, "avatar pack covers dynamic profile counts");
                 Click(tiles[4].mark);
                 await Task.Delay(300);
                 Snapshot("Marking");
@@ -372,6 +431,21 @@ namespace MuseDesk
                 await Task.Delay(330);
                 Snapshot("Instructions");
                 Dismiss();
+                var normal = profiles;
+                var many = new Profile[1002];
+                normal.CopyTo(many, 0);
+                for (int n = normal.Length; n < many.Length; n++) many[n] = new Profile();
+                Save(many);
+                Read();
+                GoToPage(111);
+                Check(Total == 1001 && pageSlots.SequenceEqual(new[] { 1000, 1001 }) && tiles.Count(t => t != null) == 2,
+                    "1,001 saved profiles with only current cards rendered");
+                Click(tiles[1001].pick);
+                GoToPage(0);
+                Check(picks[1001] && Picked().Length == 1 && grid.Children.Count == 9, "selection beyond three digits");
+                ClearPicks();
+                Save(normal);
+                Read();
             }
             catch (Exception ex)
             {
@@ -469,9 +543,34 @@ namespace MuseDesk
                 }
 
                 ClearPicks();
+                while (Total < 11) AddProfile("Test " + (Total + 1));
+                GoToPage(1);
+                Click(tiles[10].open);
+                await AwaitBatch();
+                Check(Opened().Length == 10 && !Browser.IsIconic(wins[10].handle) &&
+                    Opened().Count(n => !Browser.IsIconic(wins[n].handle)) == 9, "tenth account parks only one existing window");
+                var tenth = wins[10].handle;
+                Click(tiles[10].pick);
+                Click(tiles[11].pick);
+                Click(previousPage);
+                for (int n = 1; n <= 7; n++) Click(tiles[n].pick);
+                Click(launchAll);
+                await AwaitBatch();
+                Check(Opened().Length == 11 && wins[10].handle == tenth && Picked().All(n => !Browser.IsIconic(wins[n].handle)) &&
+                    Browser.IsIconic(wins[8].handle) && Browser.IsIconic(wins[9].handle), "cross-page batch reuses and tiles nine with two parked");
+                var plan = TileLayout.Plan(area, 9);
+                Check(Picked().Select(n => BoxId(wins[n])).SequenceEqual(plan.Select(b => b.Left + "," + b.Top + ":" + b.Right + "," + b.Bottom)),
+                    "cross-page group follows numeric order");
+                ClearPicks();
+                Click(layout);
+                await AwaitBatch();
+                Check(Opened().Count(n => !Browser.IsIconic(wins[n].handle)) == 9, "tile open respects visible limit");
+                Click(tiles[8].open);
+                await AwaitBatch();
+                Check(!Browser.IsIconic(wins[8].handle) && Opened().Count(n => !Browser.IsIconic(wins[n].handle)) == 9, "restore ninth visible without duplicates");
                 Click(parkButton);
                 await AwaitBatch();
-                Check(Opened().Length == 9 && Opened().All(i => Browser.IsIconic(wins[i].handle)), "no selection parks open windows");
+                Check(Opened().Length == 11 && Opened().All(i => Browser.IsIconic(wins[i].handle)), "no selection parks all open windows");
             }
             finally
             {

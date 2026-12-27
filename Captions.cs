@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -17,7 +18,8 @@ namespace MuseDesk
 {
     partial class Desk
     {
-        readonly Caption[] captions = new Caption[10];
+        Caption[] captions = new Caption[0];
+        readonly List<Caption> activeCaptions = new List<Caption>();
         readonly DispatcherTimer captionWatch = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(480)
@@ -40,9 +42,8 @@ namespace MuseDesk
             styleButton.Margin = M(0, 0, 8);
             captionWatch.Tick += (s, e) =>
             {
-                for (int n = 1; n < 10; n++)
-                    if (captions[n] != null)
-                        captions[n].Tick();
+                foreach (var caption in activeCaptions)
+                    caption.Tick();
             };
             ShowStyle();
         }
@@ -83,10 +84,10 @@ namespace MuseDesk
 
         void SyncCaptions()
         {
-            bool any = false;
-            for (int n = 1; n < 10; n++)
+            activeCaptions.Clear();
+            for (int n = 1; n < captions.Length; n++)
             {
-                var target = wins[n];
+                var target = n < wins.Length ? wins[n] : null;
                 var c = captions[n];
                 bool use = customCaptions && !fault && !finished && target != null && target.appMode;
                 if (c != null && (!use || !c.Matches(target)))
@@ -103,19 +104,20 @@ namespace MuseDesk
                     captions[n].Tick();
                 }
 
-                any = true;
+                activeCaptions.Add(captions[n]);
             }
 
-            if (any && !captionWatch.IsEnabled)
+            if (activeCaptions.Count > 0 && !captionWatch.IsEnabled)
                 captionWatch.Start();
-            else if (!any)
+            else if (activeCaptions.Count == 0)
                 captionWatch.Stop();
         }
 
         void StopCaptions()
         {
             captionWatch.Stop();
-            for (int n = 1; n < 10; n++)
+            activeCaptions.Clear();
+            for (int n = 1; n < captions.Length; n++)
                 if (captions[n] != null)
                 {
                     captions[n].Dispose();
@@ -148,20 +150,22 @@ namespace MuseDesk
             var row = Add(host, Row());
             row.HorizontalAlignment = H.Left;
             row.Margin = M(maximized ? 8 : 10, 0, 0, 0);
-            var src = avatarCache[n];
+            var src = avatarCache[n] ?? Photo(p, n);
             double size = Math.Min(24, h - 5);
             var photo = Add(row, new Grid { Width = size, Height = size, VerticalAlignment = V.Center });
             Add(photo, src == null ? Sphere(n, size) : Round(src, size));
             Add(photo, new Ellipse { Stroke = B("5BFFFFFF"), StrokeThickness = .8, IsHitTestVisible = false });
             bool named = !String.IsNullOrWhiteSpace(p.Name);
-            var label = Add(row, Txt(named ? p.Name : "Account " + n.ToString("00"), 13, "FBF9FF", true));
-            bool showNumber = named && w > 202;
-            double reserved = 10 + size + 8 + (showNumber ? 36 : 0) + (w > 185 ? 60 : 0) + 10;
+            string number = n.ToString("00");
+            var label = Add(row, Txt(named ? p.Name : "Account " + number, 13, "FBF9FF", true));
+            double badgeWidth = 36 + (number.Length - 2) * 7;
+            bool showNumber = named && w > 166 + badgeWidth;
+            double reserved = 10 + size + 8 + (showNumber ? badgeWidth : 0) + (w > 185 ? 60 : 0) + 10;
             label.Margin = M(8, 0, 0, 1);
             label.MaxWidth = Math.Max(46, Math.Min(160, w - reserved));
             if (showNumber)
             {
-                var digits = Txt(n.ToString("00"), 10.8, "DBCFFF", true);
+                var digits = Txt(number, 10.8, "DBCFFF", true);
                 Add(row, new Border { Child = digits, CornerRadius = new CornerRadius(5), Padding = M(5, 1, 5, 2), Margin = M(7), Background = B("26C8ACFF"), VerticalAlignment = V.Center });
             }
 

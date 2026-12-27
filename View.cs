@@ -188,7 +188,7 @@ namespace MuseDesk
             public int paint = -1;
         }
 
-        Tile[] tiles = new Tile[10];
+        Tile[] tiles;
         Grid shell, scene, grid, veil, blank;
         Button layout, launchAll;
         TextBlock countText, otherCount, toast;
@@ -196,7 +196,7 @@ namespace MuseDesk
         Button[] tabs = new Button[2];
         TranslateTransform glide = new TranslateTransform();
         bool liveOnly;
-        int liveMask = -1;
+        TextBlock blankTitle;
         DispatcherTimer hiding = new DispatcherTimer
         {
             Interval = TimeSpan.FromSeconds(2.6)
@@ -213,9 +213,9 @@ namespace MuseDesk
             Icon = Logo();
             FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI, Microsoft YaHei");
             Width = Math.Min(1056, SystemParameters.WorkArea.Width);
-            Height = Math.Min(775, SystemParameters.WorkArea.Height);
+            Height = Math.Min(825, SystemParameters.WorkArea.Height);
             MinWidth = Math.Min(840, SystemParameters.WorkArea.Width);
-            MinHeight = Math.Min(646, SystemParameters.WorkArea.Height);
+            MinHeight = Math.Min(690, SystemParameters.WorkArea.Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = B("F7F7FE");
             UseLayoutRounding = true;
@@ -262,27 +262,27 @@ namespace MuseDesk
             parkButton.Padding = M(10, 0, 10);
             parkButton.Margin = M(3, 0, 4);
             Hint(Add(toolbar, Btn("", Close, close, clear, ink, 36)), "Close MuseDesk");
-            var main = Add(dock, new DockPanel { Margin = M(30, 9, 30, 29), MaxWidth = 1280, MaxHeight = 860 });
-            var controls = Add(main, new Grid { Height = 46, Margin = M(1, 0, 1, 20) });
+            var main = Add(dock, new DockPanel { Margin = M(30, 7, 30, 19), MaxWidth = 1280, MaxHeight = 860 });
+            var controls = Add(main, new Grid { Height = 46, Margin = M(1, 0, 1, 16) });
             DockPanel.SetDock(controls, Dock.Top);
             var rail = Add(controls, new Border { CornerRadius = new CornerRadius(24), BorderBrush = B("A0FFFFFF"), BorderThickness = new Thickness(1), HorizontalAlignment = H.Left, Padding = new Thickness(4) });
             rail.Background = B("0E473880");
             var track = new Grid();
             rail.Child = track;
-            indicator = Add(track, new Border { Width = 122, CornerRadius = new CornerRadius(19), HorizontalAlignment = H.Left, Background = B(white), RenderTransform = glide, Effect = Shadow(10, 2, .12) });
+            indicator = Add(track, new Border { Width = 132, CornerRadius = new CornerRadius(19), HorizontalAlignment = H.Left, Background = B(white), RenderTransform = glide, Effect = Shadow(10, 2, .12) });
             var rr = Add(track, Row());
             for (int i = 0; i < 2; i++)
             {
                 int at = i;
                 var tab = Add(rr, Btn("", () => Filter(at == 1), null, clear, ink, 36));
-                tab.Width = 122;
+                tab.Width = 132;
                 tabs[i] = tab;
                 var label = Row();
                 tab.Content = label;
                 string title = i == 0 ? "All accounts" : "Open";
                 AutomationProperties.SetName(tab, title);
                 Add(label, Txt(title, 14, i == 0 ? violet : muted, true));
-                var count = Txt(i == 0 ? "9" : "0", 13, i == 0 ? violet : muted, true);
+                var count = Txt(i == 0 ? Total.ToString() : "0", 13, i == 0 ? violet : muted, true);
                 Add(label, new Border { Background = B(i == 0 ? soft : "0E403470"), Child = count, CornerRadius = new CornerRadius(9), Padding = M(6, 0, 6, 1), Margin = M(7, 0, 0, 0), VerticalAlignment = V.Center });
                 if (i == 0)
                     otherCount = count;
@@ -296,7 +296,7 @@ namespace MuseDesk
             maskButton.Width = 42;
             maskButton.Margin = M(0, 0, 9);
             EyeIcon();
-            pickAll = Add(actions, Btn("Select all", ToggleAll, null, "DDFFFFFF", ink, 42));
+            pickAll = Add(actions, Btn("Select page", ToggleAll, null, "DDFFFFFF", ink, 42));
             pickAll.Margin = M(0, 0, 9);
             layout = Add(actions, Btn("Tile open", ArrangeOpen, tilesIcon, "DDFFFFFF", "433D60", 42));
             layout.BorderBrush = B("CCFFFFFF");
@@ -306,6 +306,7 @@ namespace MuseDesk
             launchAll.Background = Grad("855CF6", "5831D3", 65);
             launchAll.MinWidth = 158;
             launchAll.ToolTip = "Select up to nine accounts to open and tile in account order";
+            BuildPager(main);
             var panel = Add(main, new Grid());
             grid = Add(panel, new Grid { Margin = new Thickness(-8) });
             for (int i = 0; i < 3; i++)
@@ -314,13 +315,12 @@ namespace MuseDesk
                 grid.RowDefinitions.Add(new RowDefinition());
             }
 
-            for (int n = 1; n <= 9; n++)
-                MakeTile(n);
             blank = Add(panel, new Grid { Visibility = Visibility.Collapsed });
             var box = Add(blank, new StackPanel { VerticalAlignment = V.Center, HorizontalAlignment = H.Center });
             Add(box, IconOf(layer, "AB91F3", 50, 1.4));
-            Add(box, Txt("No Muse windows open", 20, ink, true)).Margin = M(0, 17, 0, 18);
-            Add(box, Btn("Show all accounts", () => Filter(false), null, white, violet));
+            blankTitle = Add(box, Txt("", 20, ink, true));
+            blankTitle.Margin = M(0, 17, 0, 18);
+            Add(box, Btn("Show all accounts", ShowAll, null, white, violet));
             veil = Add(shell, new Grid { Background = B("59262045"), Visibility = Visibility.Collapsed });
             notice = Add(shell, new Border { Background = B("F22D2948"), CornerRadius = new CornerRadius(18), Padding = M(18, 10, 18, 10), Margin = M(0, 0, 0, 20), HorizontalAlignment = H.Center, VerticalAlignment = V.Bottom, Effect = Shadow(), IsHitTestVisible = false, Visibility = Visibility.Collapsed });
             toast = Txt("", 14, white);
@@ -333,6 +333,7 @@ namespace MuseDesk
             SizeChanged += (s, e) => Fit();
             PreviewKeyDown += (s, e) =>
             {
+                if (HandlePageKeys(e)) return;
                 if (e.Key == Key.Escape && editBox == null)
                 {
                     if (veil.IsVisible)
@@ -349,6 +350,7 @@ namespace MuseDesk
             };
             Deactivated += (s, e) => FinishEdit(true);
             Closing += (s, e) => FinishEdit(true);
+            Reflow();
             Fit();
         }
 
@@ -366,8 +368,8 @@ namespace MuseDesk
 
         void Fit()
         {
-            bool tight = ActualWidth < 930 || ActualHeight < 734;
-            for (int n = 1; n <= 9; n++)
+            bool tight = ActualWidth < 930 || ActualHeight < 797;
+            foreach (int n in pageSlots)
             {
                 var t = tiles[n];
                 if (t == null)
@@ -385,9 +387,9 @@ namespace MuseDesk
         {
             if (liveOnly == live || busy)
                 return;
-            ClearPicks();
+            FinishEdit(true);
             liveOnly = live;
-            Move(glide, TranslateTransform.XProperty, live ? 122 : 0, 320, true);
+            Move(glide, TranslateTransform.XProperty, live ? 132 : 0, 320, true);
             for (int i = 0; i < 2; i++)
             {
                 var r = (StackPanel)tabs[i].Content;
@@ -397,37 +399,11 @@ namespace MuseDesk
                 (i == 1 ? countText : otherCount).Foreground = B(active ? violet : muted);
             }
 
-            liveMask = -1;
+            page = 0;
             Reflow();
             BatchControls();
             if (SystemParameters.ClientAreaAnimation)
                 grid.BeginAnimation(OpacityProperty, new DoubleAnimation(.48, 1, TimeSpan.FromMilliseconds(220)));
-        }
-
-        void Reflow()
-        {
-            int mask = 0;
-            for (int i = 1; i <= 9; i++)
-                if (!liveOnly || wins[i] != null)
-                    mask |= 1 << i;
-            if (mask == liveMask)
-                return;
-            liveMask = mask;
-            int pos = 0;
-            for (int n = 1; n <= 9; n++)
-            {
-                var t = tiles[n];
-                bool show = (mask & (1 << n)) != 0;
-                t.holder.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                if (show)
-                {
-                    Grid.SetRow(t.holder, pos / 3);
-                    Grid.SetColumn(t.holder, pos % 3);
-                    pos++;
-                }
-            }
-
-            blank.Visibility = pos == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void MakeTile(int n)
@@ -505,6 +481,14 @@ namespace MuseDesk
             t.open = Add(baseRow, Btn("", () => Launch(n), null, soft, violet, 35));
             t.open.HorizontalAlignment = H.Right;
             t.open.Width = 90;
+            if (n >= 1000)
+            {
+                number.FontSize = 12;
+                number.MaxWidth = 68;
+                number.ToolTip = n.ToString();
+                stat.Margin = M(0);
+                t.status.MaxWidth = 50;
+            }
             var launch = Row();
             t.open.Content = launch;
             t.go = Add(launch, Txt("Open", 14, violet, true));
@@ -610,6 +594,7 @@ namespace MuseDesk
         void UpdateControls(int count, int waiting)
         {
             countText.Text = count.ToString();
+            otherCount.Text = Total.ToString();
             string info = fault ? "Couldn’t detect Chrome windows. Retrying…" : message;
             if (info != "" && info != prevMessage)
                 Notify(info);
