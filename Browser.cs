@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Interop;
+
+namespace MuseDesk
+{
+    internal static class Browser
+    {
+#if TEST
+        const string DataDirectory = "MuseDeskPreview";
+        internal static string Site = "about:blank";
+#else
+        const string DataDirectory = "MuseDesk";
+        internal const string Site = "https://muse.ai/";
+#endif
+        internal static readonly string Home = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataDirectory);
+
+        internal static string Folder(int n)
+        {
+            return Path.Combine(Home, "Profiles", n.ToString("00"));
+        }
+
+        internal static string Chrome()
+        {
+            foreach (string dir in new[] { "ProgramW6432", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA" })
+            {
+                string name = Path.Combine(Environment.GetEnvironmentVariable(dir) ?? "", @"Google\Chrome\Application\chrome.exe");
+                if (File.Exists(name) && Path.IsPathRooted(name))
+                    return name;
+            }
+
+            throw new FileNotFoundException("MuseDesk couldn’t find Google Chrome. Check that Chrome is installed in its default location.");
+        }
+
+        internal static void Open(int n, bool background = false)
+        {
+            string folder = Folder(n);
+            Directory.CreateDirectory(folder);
+            string args = "--user-data-dir=\"" + folder + "\" --no-first-run --no-default-browser-check --app=\"" + Site + "\"";
+            var spec = new ProcessStartInfo(Chrome(), args)
+            {
+                UseShellExecute = background
+            };
+            if (background)
+                spec.WindowStyle = ProcessWindowStyle.Minimized;
+            using (Process p = Process.Start(spec))
+            {
+            }
+        }
+
+        internal delegate bool Callback(IntPtr hwnd, IntPtr param);
+        [DllImport("user32.dll")]
+        internal static extern bool EnumWindows(Callback fn, IntPtr data);
+        [DllImport("user32.dll")]
+        internal static extern bool IsWindowVisible(IntPtr w);
+        [DllImport("user32.dll")]
+        internal static extern bool IsIconic(IntPtr w);
+        [DllImport("user32.dll")]
+        static extern bool IsZoomed(IntPtr w);
+        [DllImport("user32.dll")]
+        static extern IntPtr GetWindow(IntPtr w, int arg);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        internal static extern int GetClassName(IntPtr w, StringBuilder s, int len);
+        [DllImport("user32.dll")]
+        internal static extern uint GetWindowThreadProcessId(IntPtr w, out int id);
+        [DllImport("user32.dll")]
+        static extern bool ShowWindowAsync(IntPtr w, int how);
+        [DllImport("user32.dll")]
+        static extern bool SetForegroundWindow(IntPtr w);
+        [DllImport("user32.dll")]
+        static extern bool FlashWindow(IntPtr w, bool invert);
+        [DllImport("user32.dll")]
+        static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int width, int height, uint flags);
+        [DllImport("user32.dll")]
+        internal static extern bool GetWindowRect(IntPtr w, out Box r);
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr CommandLineToArgvW(string s, out int count);
+        [DllImport("kernel32.dll")]
+        static extern IntPtr LocalFree(IntPtr ptr);
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Box
+        {
+            public int left, top, right, bottom;
+        }
+
+        internal static void Dark(Window w)
+        {
+            int yes = 1;
+            DwmSetWindowAttribute(new WindowInteropHelper(w).Handle, 20, ref yes, 4);
+        }
+
+        internal static void Focus(IntPtr h)
+        {
+            if (IsIconic(h))
+                ShowWindowAsync(h, 9);
+            if (!SetForegroundWindow(h))
+                FlashWindow(h, true);
+        }
+
+        static int Identify(string cmd)
+        {
+            if (String.IsNullOrEmpty(cmd))
+                return 0;
+            int count, slot = 0;
+            IntPtr a = CommandLineToArgvW(cmd, out count);
+            if (a == IntPtr.Zero)
+                return 0;
+            try
+            {
+                const string key = "--user-data-dir=";
+                for (int i = 1; i < count; i++)
+                {
+                    string arg = Marshal.PtrToStringUni(Marshal.ReadIntPtr(a, i * IntPtr.Size));
+                    if (arg.StartsWith("--type=", StringComparison.Ordinal))
+                        return 0;
+                    if (arg.StartsWith(key, StringComparison.Ordinal))
+                    {
+                        for (int n = 1; n <= 9; n++)
+                            if (String.Equals(arg.Substring(key.Length), Folder(n), StringComparison.OrdinalIgnoreCase))
+                                slot = n;
+                    }
+                }
+
+                return slot;
+            }
+            finally
+            {
+                LocalFree(a);
+            }
+        }
+
+        internal class Target
+        {
+            public int pid, slot;
+            public bool appMode;
+            public IntPtr handle;
+            public bool Valid()
+            {
+                int id;
+                return IsWindowVisible(handle) && GetWindowThreadProcessId(handle, out id) != 0 && id == pid;
+            }
+        }
+
+        internal static Target[] Find(Target[] previous)
+        {
+            Target[] windows = new Target[10];
+            Dictionary<int, int> map = new Dictionary<int, int>();
+            HashSet<int> appProcesses = new HashSet<int>();
+            using (var search = new ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='chrome.exe' AND CommandLine LIKE '%MuseDesk%' AND NOT CommandLine LIKE '%--type=%'"))
+            using (var results = search.Get())
+            {
+                foreach (ManagementObject row in results)
+                    using (row)
+                    {
+                        int slot = Identify(row["CommandLine"] as string);
+                        if (slot > 0)
+                        {
+                            int id = Convert.ToInt32(row["ProcessId"]);
+                            map[id] = slot;
+                            string cmd = (string)row["CommandLine"];
+                            if (cmd.IndexOf("--app=\"" + Site + "\"", StringComparison.OrdinalIgnoreCase) >= 0 || (cmd + " ").IndexOf("--app=" + Site + " ", StringComparison.OrdinalIgnoreCase) >= 0)
+                                appProcesses.Add(id);
+                        }
+                    }
+            }
+
+            if (map.Count == 0)
+                return windows;
+            EnumWindows(delegate (IntPtr h, IntPtr arg)
+            {
+                int id, slot;
+                GetWindowThreadProcessId(h, out id);
+                if (!map.TryGetValue(id, out slot) || !IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero)
+                    return true;
+                StringBuilder c = new StringBuilder(100);
+                GetClassName(h, c, c.Capacity);
+                if (c.ToString() != "Chrome_WidgetWin_1")
+                    return true;
+                if (windows[slot] == null || (previous[slot] != null && previous[slot].handle == h))
+                    windows[slot] = new Target
+                    {
+                        pid = id,
+                        slot = slot,
+                        handle = h,
+                        appMode = appProcesses.Contains(id)
+                    };
+                return true;
+            }, IntPtr.Zero);
+            return windows;
+        }
+
+        internal static void Park(Target t)
+        {
+            if (t != null && t.Valid() && !IsIconic(t.handle))
+                ShowWindowAsync(t.handle, 7);
+        }
+
+        internal static bool Restore(List<Target> list)
+        {
+            bool changed = false;
+            foreach (var t in list)
+                if (t.Valid() && (IsIconic(t.handle) || IsZoomed(t.handle)))
+                {
+                    ShowWindowAsync(t.handle, 9);
+                    changed = true;
+                }
+
+            return changed;
+        }
+
+        internal static bool InPlace(List<Target> list, IntPtr manager)
+        {
+            var cells = TileLayout.Plan(System.Windows.Forms.Screen.FromHandle(manager).WorkingArea, list.Count);
+            for (int i = 0; i < list.Count; i++)
+            {
+                var t = list[i];
+                Box b;
+                if (!t.Valid() || IsIconic(t.handle) || IsZoomed(t.handle) || !GetWindowRect(t.handle, out b))
+                    return false;
+                var r = cells[i];
+                if (Math.Abs(b.left - r.Left) > 2 || Math.Abs(b.top - r.Top) > 2 || Math.Abs(b.right - r.Right) > 2 || Math.Abs(b.bottom - r.Bottom) > 2)
+                    return false;
+            }
+
+            return true;
+        }
+
+        internal static int Arrange(List<Target> list, IntPtr manager)
+        {
+            var area = System.Windows.Forms.Screen.FromHandle(manager).WorkingArea;
+            if (list.Count == 0)
+                return 0;
+            var cells = TileLayout.Plan(area, list.Count);
+            int done = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var rect = cells[i];
+                var t = list[i];
+                if (t.Valid() && SetWindowPos(t.handle, IntPtr.Zero, rect.Left, rect.Top, rect.Width, rect.Height, 0x0010 | 0x4000))
+                    done++;
+            }
+
+            return done;
+        }
+    }
+}

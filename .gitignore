@@ -1,0 +1,32 @@
+# Local settings, profile data and packs
+Profiles/
+Portraits/
+Avatars/
+AvatarPack/
+names*.xml*
+title-style.txt
+avatar-pack.txt*
+previous.txt
+*.zip
+*.png
+*.jpg
+*.jpeg
+*.bmp
+*.webp
+*.gif
+!docs/accounts.png
+!docs/avatar-pack.png
+
+# Generated files
+*.exe
+*.pdb
+*.log
+*.tmp
+error.txt
+bin/
+obj/
+dist/
+.vs/
+*.user
+Thumbs.db
+Desktop.ini

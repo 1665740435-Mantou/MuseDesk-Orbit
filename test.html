@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Test Title</title>
+<style>
+  body { background: #211e32; color: #cdc5ff; display: grid; min-height: 100vh;
+         margin: 0; place-content: center; font: 24px system-ui; }
+</style>
+<body>
+<script>
+  const label = location.hash.slice(1);
+  document.title = 'Test ' + label + ' window';
+  document.body.innerText = 'MuseDesk  /  Test window  /  ' + label;
+</script>
+</body>
+</html>
