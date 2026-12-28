@@ -1,8 +1,8 @@
-# MuseDesk
+# MuseDesk Orbit — Open-source Windows multi-account manager for Muse
 
 Manage as many [Muse](https://muse.ai/) accounts as you need from one Windows dashboard. Each account has its own Chrome profile, so you can stay signed in to several accounts at once. **Select all** across pages, open and tile up to nine windows at a time, or **close a whole group** without deleting your saved accounts.
 
-**[Download for Windows x64](https://github.com/1665740435-Mantou/MuseDesk/releases/latest)** · [Avatar packs](#bring-your-own-avatar-pack) · [Build from source](#build-from-source) · [GPL-3.0-only](LICENSE)
+**[Download for Windows x64](https://github.com/1665740435-Mantou/MuseDesk-Orbit/releases/latest)** · [Avatar packs](#bring-your-own-avatar-pack) · [Build from source](#build-from-source) · [GPL-3.0-only](LICENSE)
 
 ![The MuseDesk dashboard with four accounts selected across two pages, color labels, masked email fields and sample landscape avatars](docs/accounts.png)
 
