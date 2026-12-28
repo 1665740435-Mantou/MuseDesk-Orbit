@@ -225,8 +225,13 @@ namespace MuseDesk
             for (int i = 2; i <= 8; i++) Click(tiles[i].pick);
             Check(Picked().Length == 9 && launchAll.IsEnabled, "allow nine selected accounts to launch");
             Click(tiles[9].pick);
-            Check(Picked().Length == 10 && picks[9] && !launchAll.IsEnabled && !closeBatch.IsEnabled,
-                "allow ten selections but never launch ten or close unopened slots");
+            Check(Picked().Length == 10 && picks[9] && !launchAll.IsEnabled && closeBatch.IsEnabled,
+                "allow a fresh review of ten selections without launching them");
+            Click(closeBatch);
+            await WaitForReview(false);
+            Check(notice.IsVisible && toast.Text.Contains("None of the selected accounts") && Picked().Length == 10 &&
+                Opened().Length == 0, "explain unopened selection and preserve it");
+            HidePreviewToast();
             Click(pickAll);
             Check(Picked().Length == 0, "clear hidden selections");
             Click(nextPage);
@@ -262,11 +267,14 @@ namespace MuseDesk
         {
             poll.Stop();
             File.WriteAllText("qa.log", "");
-            if (Environment.GetCommandLineArgs().Contains("batch"))
+            if (Environment.GetCommandLineArgs().Contains("batch") || Environment.GetCommandLineArgs().Contains("native-close"))
             {
                 try
                 {
-                    await TestBatch();
+                    if (Environment.GetCommandLineArgs().Contains("native-close"))
+                        await TestNativeClose();
+                    else
+                        await TestBatch();
                 }
                 catch (Exception ex)
                 {
@@ -607,6 +615,92 @@ namespace MuseDesk
             }
         }
 
+        async Task WaitForReview(bool expected = true)
+        {
+            for (int i = 0; busy && i < 250; i++) await Task.Delay(40);
+            if (busy || veil.IsVisible != expected || (confirmClose != null) != expected)
+                throw new Exception("Unexpected review state " + busy + " " + veil.IsVisible + " " + toast.Text);
+        }
+
+        async Task TestNativeClose()
+        {
+            Browser.Site = "https://muse.ai/";
+            Check(Path.GetFileName(Browser.Home) == "MuseDeskPreview261" && Opened().Length == 0,
+                  "native test only uses an isolated empty session");
+            try
+            {
+                Browser.Open(2, true);
+                Browser.Target t = null;
+                for (int i = 0; i < 60; i++)
+                {
+                    await Task.Delay(100);
+                    t = (await Task.Run(() => Browser.Find(wins)))[2];
+                    if (Browser.CanClose(t)) break;
+                }
+                Check(Browser.CanClose(t), "real Muse app identity recognized while loading");
+                var fake = new Browser.Target { pid = t.pid, slot = 1, handle = t.handle, appMode = true, singleWindow = true };
+                Check(!Browser.CanClose(fake), "app ID must match the exact slot");
+                SetWindowText(t.handle, "(3) Muse");
+                Check(Browser.CanClose(t), "notification title cannot disable a verified app");
+                wins[2] = null;
+                fault = true;
+                Click(tiles[2].pick);
+                Check(closeBatch.IsEnabled, "a stale failed scan cannot block review");
+                Click(closeBatch);
+                Click(closeBatch);
+                await WaitForReview();
+                Check(!fault && confirmClose.IsEnabled && wins[2].handle == t.handle, "rescan recovers the correct window before review");
+                var backdrop = (UIElement)modal.Children[0];
+                backdrop.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
+                     Environment.TickCount, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+                Check(veil.IsVisible && confirmClose != null && t.Valid(), "second click on backdrop keeps review open");
+                Dismiss();
+                Check(picks[2] && t.Valid(), "cancel retains selection and parked app");
+                var start = new System.Diagnostics.ProcessStartInfo(Browser.Chrome(),
+                    "--user-data-dir=\"" + Browser.Folder(2) + "\" --no-first-run --no-default-browser-check --new-window about:blank")
+                    { UseShellExecute = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Minimized };
+                using (var p = System.Diagnostics.Process.Start(start)) { }
+                Browser.Target other = null;
+                for (int i = 0; i < 40 && other == null; i++)
+                {
+                    await Task.Delay(150);
+                    Browser.EnumWindows(delegate (IntPtr h, IntPtr unused)
+                    {
+                        int pid;
+                        Browser.GetWindowThreadProcessId(h, out pid);
+                        if (pid == t.pid && h != t.handle && Browser.IsWindowVisible(h) && GetWindow(h, 4) == IntPtr.Zero)
+                        {
+                            var name = new System.Text.StringBuilder(100);
+                            Browser.GetClassName(h, name, 100);
+                            if (name.ToString() == "Chrome_WidgetWin_1")
+                                other = new Browser.Target { pid = pid, slot = 2, handle = h, appMode = true, singleWindow = true };
+                        }
+                        return true;
+                    }, IntPtr.Zero);
+                }
+                Check(other != null && !Browser.CanClose(other), "normal Chrome window in same process is rejected");
+                Click(closeBatch);
+                await WaitForReview(false);
+                Check(toast.Text.Contains("multiple windows") && t.Valid() && other.Valid(), "explain ambiguity rather than closing either window");
+                PostMessage(other.handle, 16, IntPtr.Zero, IntPtr.Zero);
+                for (int i = 0; other.Valid() && i < 40; i++) await Task.Delay(100);
+                Check(!other.Valid() && t.Valid(), "isolated extra window removed before retry");
+                Click(closeBatch);
+                await WaitForReview();
+                SetWindowText(t.handle, "Example chat");
+                fault = true;
+                Click(confirmClose);
+                await AwaitBatch();
+                Check(Opened().Length == 0 && !t.Valid() && !picks[2] && !fault,
+                    "confirmed verified app closes after title change and transient scan failure");
+            }
+            finally
+            {
+                foreach (var t in Browser.Find(wins))
+                    if (t != null && t.Valid()) PostMessage(t.handle, 16, IntPtr.Zero, IntPtr.Zero);
+            }
+        }
+
         async Task TestCloseGroup()
         {
             WindowState = WindowState.Normal;
@@ -642,6 +736,7 @@ namespace MuseDesk
             Activate();
             Check(closeBatch.IsEnabled, "selected active and parked windows can close together");
             Click(closeBatch);
+            await WaitForReview();
             await Task.Delay(350);
             Check(veil.IsVisible && confirmClose != null && confirmClose.IsEnabled, "review the close group first");
             Snapshot("CloseGroup");
@@ -650,12 +745,13 @@ namespace MuseDesk
             Check(Picked().SequenceEqual(new[] { 1, 9, 10, 12 }) && prior.All(k => wins[k.Key] != null && wins[k.Key].handle == k.Value),
                 "cancelling leaves the exact selection and all windows intact");
             Click(closeBatch);
+            await WaitForReview();
             Click(confirmClose);
             await AwaitBatch();
             var remaining = prior.Keys.Except(new[] { 1, 9, 10 }).OrderBy(n => n).ToArray();
             Check(Opened().SequenceEqual(remaining) && remaining.All(n => wins[n].handle == prior[n] && Browser.IsIconic(prior[n])),
                 "close only checked active and parked windows across pages");
-            Check(Picked().SequenceEqual(new[] { 12 }) && !closeBatch.IsEnabled && wins[12] == null,
+            Check(Picked().SequenceEqual(new[] { 12 }) && closeBatch.IsEnabled && wins[12] == null,
                 "unopened selection stays checked without launching");
 
             // Reopen only the three just closed to exercise a confirmed group larger than nine.
@@ -672,6 +768,7 @@ namespace MuseDesk
             Check(Picked().SequenceEqual(Enumerable.Range(1, 11)) && closeBatch.IsEnabled && !launchAll.IsEnabled,
                 "select all eleven open accounts, excluding closed slots");
             Click(closeBatch);
+            await WaitForReview();
             Click(confirmClose);
             await AwaitBatch();
             Check(!fault && Opened().Length == 0 && Picked().Length == 0 && blank.IsVisible && !closeBatch.IsEnabled,

@@ -14,7 +14,7 @@ Manage as many [Muse](https://muse.ai/) accounts as you need from one Windows da
 4. Click **Open** on a card to sign in on the Muse website. Click a name or label to edit it. Enter saves and Esc cancels.
 5. Use the arrows or Page Up and Page Down to browse nine cards per page. Press Ctrl+F to find an account by name, label or number. Email addresses are excluded from search.
 
-**Upgrading from 2.4 or 2.5** — Close the old manager and launch the new executable. It reads your existing accounts and keeps the same Chrome directories. New accounts receive consecutive numbers starting at 10. There is no fixed account limit. Storage and performance depend on your PC.
+**Upgrading to 2.6.1** — Close the old manager, extract the new ZIP and run the new `MuseDesk.exe`. You can leave your Muse windows open. The new version reads your saved accounts and reuses their Chrome profiles. New accounts receive consecutive numbers starting at 10. There is no fixed account limit. Storage and performance depend on your PC.
 
 ## Manage windows in batches
 
@@ -40,7 +40,13 @@ The footer shows the total selected across pages. If opening or restoring a grou
 | **Profile titles** | Show an avatar and name over recognized Muse title bars. Click to switch to Chrome titles. |
 | **Eye icon** | Reveal or hide every email row. Saved email addresses start hidden each time you run the app. |
 
-**Close selected** skips windows it cannot reliably identify, including accounts with multiple Chrome windows or an unrecognized page title. Chrome may ask you to save changes or keep a window open. MuseDesk never force-quits Chrome. Check the result before leaving your computer.
+### How Close selected works
+
+Select one or more accounts, then click **Close selected**. MuseDesk scans for open and parked windows again, even if the last scan failed. Changes to a page title during loading or chat no longer block the action. A double-click leaves the confirmation dialog open for review.
+
+Check the account numbers before you confirm. MuseDesk verifies each window again and skips any window that was replaced after the dialog opened. It also skips accounts with multiple Chrome windows in the same profile or a missing or mismatched Windows app ID. If a profile has extra windows, close those first and try again.
+
+Chrome may ask you to save changes or keep a window open. MuseDesk never force-quits Chrome. Check the result before leaving your computer.
 
 Press Esc on the dashboard to clear the selection. In the search box, Esc clears the search first. Closing MuseDesk leaves Chrome windows running and removes the custom titles. Chrome may keep you signed in for next time.
 
@@ -106,6 +112,13 @@ Optional checks open up to 11 real Chrome windows with a local test page and sep
 Start-Process -FilePath .\Preview.exe -ArgumentList batch -Wait
 Get-Content .\qa.log
 Start-Process -FilePath .\Preview.exe -ArgumentList frames -Wait
+Get-Content .\qa.log
+```
+
+The optional `native-close` check opens the live Muse website in a separate Chrome test profile. Leave it signed out. The check verifies window identity as titles change, recovery from a failed scan, double-click behavior and protection for an ordinary Chrome window in the same profile.
+
+```powershell
+Start-Process -FilePath .\Preview.exe -ArgumentList native-close -Wait
 Get-Content .\qa.log
 ```
 

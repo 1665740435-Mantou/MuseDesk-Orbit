@@ -349,7 +349,7 @@ namespace MuseDesk
 
         Grid modal;
         StackPanel body;
-        void ShowPanel(string title, int width)
+        void ShowPanel(string title, int width, bool dismissOnBackdrop = true)
         {
             FinishEdit(true);
             veil.Children.Clear();
@@ -358,7 +358,9 @@ namespace MuseDesk
             WindowChrome.SetIsHitTestVisibleInChrome(veil, true);
             modal = Add(veil, new Grid());
             var back = Add(modal, new Border { Background = B(clear) });
-            back.MouseLeftButtonDown += (s, e) => Dismiss();
+            // A second click on the toolbar position must not dismiss a new close review.
+            if (dismissOnBackdrop)
+                back.MouseLeftButtonDown += (s, e) => Dismiss();
             var content = Add(modal, new Grid { Width = width, VerticalAlignment = V.Center, HorizontalAlignment = H.Center });
             Add(content, new Border { Background = B(white), CornerRadius = new CornerRadius(25), Effect = Shadow(36, 13, .27) });
             var panel = Add(content, new Border { Background = B("FCFCFF"), CornerRadius = new CornerRadius(25), Padding = M(26, 20, 26, 24) });

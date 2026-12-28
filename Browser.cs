@@ -15,7 +15,7 @@ namespace MuseDesk
     internal static class Browser
     {
 #if TEST
-        const string DataDirectory = "MuseDeskPreview";
+        const string DataDirectory = "MuseDeskPreview261";
         internal static string Site = "about:blank";
 #else
         const string DataDirectory = "MuseDesk";
@@ -70,8 +70,10 @@ namespace MuseDesk
         static extern IntPtr GetWindow(IntPtr w, int arg);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         internal static extern int GetClassName(IntPtr w, StringBuilder s, int len);
+#if TEST
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern int GetWindowText(IntPtr w, StringBuilder s, int len);
+#endif
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern bool PostMessage(IntPtr w, uint msg, IntPtr wp, IntPtr lp);
         [DllImport("user32.dll")]
@@ -227,26 +229,74 @@ namespace MuseDesk
             return windows;
         }
 
+        // A Chrome app window retains its Windows AppUserModelID while its document
+        // title changes. A normal Chrome window for the same profile has a different ID.
+        [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IPropertyStore
+        {
+            [PreserveSig] int GetCount(out uint count);
+            [PreserveSig] int GetAt(uint index, out PropertyKey key);
+            [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        struct PropertyKey { public Guid format; public uint id; }
+        [StructLayout(LayoutKind.Explicit, Size = 24)]
+        struct PropVariant
+        {
+            [FieldOffset(0)] public ushort type;
+            [FieldOffset(8)] public IntPtr data;
+        }
+        [DllImport("shell32.dll")]
+        static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, out IPropertyStore store);
+        [DllImport("ole32.dll")]
+        static extern int PropVariantClear(ref PropVariant value);
+
+        static string WindowAppId(IntPtr h)
+        {
+            Guid iid = typeof(IPropertyStore).GUID;
+            IPropertyStore store = null;
+            try
+            {
+                if (SHGetPropertyStoreForWindow(h, ref iid, out store) < 0 || store == null)
+                    return null;
+                var key = new PropertyKey { format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), id = 5 };
+                PropVariant value;
+                if (store.GetValue(ref key, out value) < 0) return null;
+                try
+                {
+                    return value.type == 31 ? Marshal.PtrToStringUni(value.data) : null; // VT_LPWSTR
+                }
+                finally { PropVariantClear(ref value); }
+            }
+            catch (COMException) { return null; }
+            finally { if (store != null) Marshal.ReleaseComObject(store); }
+        }
+
         internal static bool CanClose(Target t)
         {
             if (t == null || t.slot < 1 || !t.appMode || !t.singleWindow || !t.Valid() || !ChromeWindow(t.handle))
                 return false;
-            var text = new StringBuilder(192);
-            if (GetWindowText(t.handle, text, text.Capacity) <= 0)
-                return false;
-            string title = text.ToString().Trim();
 #if TEST
-            return title.StartsWith("Test ", StringComparison.Ordinal) && title.EndsWith(" window", StringComparison.Ordinal);
-#else
-            return title == "Muse" || title == "Muse — Your Personal AI Agent from Meta" || title == "Muse - Your Personal AI Agent from Meta";
+            // Offline fixture windows use file:// instead of the production URL.
+            if (Site.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            {
+                var text = new StringBuilder(192);
+                if (GetWindowText(t.handle, text, text.Capacity) <= 0) return false;
+                string title = text.ToString().Trim();
+                return title.StartsWith("Test ", StringComparison.Ordinal) && title.EndsWith(" window", StringComparison.Ordinal);
+            }
 #endif
+            // A missing or mismatched ID cannot be overridden by a page title.
+            return WindowAppId(t.handle) == "Chrome.muse.ai_/." +
+                t.slot.ToString("00", CultureInfo.InvariantCulture) + ".Default";
         }
 
         // Ask Chrome to close only this window. Chrome may prompt or decline.
         internal static bool RequestClose(Target t)
         {
             const uint WM_CLOSE = 0x0010;
-            return CanClose(t) && PostMessage(t.handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            return CanClose(t) && t.Valid() && PostMessage(t.handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
         }
 
         internal static void Park(Target t)

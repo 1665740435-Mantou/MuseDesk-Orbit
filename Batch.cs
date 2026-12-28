@@ -20,7 +20,7 @@ namespace MuseDesk
         const string downGlyph = "M4,13V17 Q4,20 7,20H17Q20,20 20,17V13 M12,3V15 M7,10L12,15 17,10";
         const string eyeGlyph = "M1.5,12 Q12,-3 22.5,12 Q12,27 1.5,12 Z M15.5,12 A3.5,3.5 0 1 0 8.5,12 A3.5,3.5 0 1 0 15.5,12";
         bool[] picks = new bool[0];
-        bool masked = true, editMail;
+        bool masked = true, editMail, reviewingClose;
         Button parkButton, maskButton, pickAll, closeBatch, confirmClose;
         void EyeIcon()
         {
@@ -193,11 +193,12 @@ namespace MuseDesk
             launchAll.ToolTip = large ? "Select page to open up to nine accounts." : "Select up to nine accounts to open and tile in account order";
             ToolTipService.SetShowOnDisabled(launchAll, true);
             int[] selectedOpen = active.Where(n => picks[n]).ToArray();
-            int eligible = selectedOpen.Count(n => Browser.CanClose(wins[n]));
-            closeBatch.IsEnabled = can && eligible > 0;
-            closeBatch.ToolTip = !use ? "Select accounts to close their open or parked windows" :
-                eligible > 0 ? "Review the selected windows before closing" :
-                selectedOpen.Length > 0 ? "Couldn’t verify the selected windows. Close them in Chrome." : "No selected windows are open";
+            // The cached scan may predate a launch, a title change or a closed popup.
+            // Allow a fresh review for any selection. Only verified windows can be confirmed.
+            RenameButton(closeBatch, reviewingClose ? "Checking…" : "Close selected");
+            closeBatch.IsEnabled = use && !busy;
+            closeBatch.ToolTip = busy ? "A window operation is in progress" :
+                !use ? "Select accounts to close their open or parked windows" : "Check and review selected windows before closing";
             ToolTipService.SetShowOnDisabled(closeBatch, true);
             layout.IsEnabled = can && (!use ? active.Length > 0 : selectedOpen.Length > 0 && selectedOpen.Length <= MaxVisible);
             layout.ToolTip = use ? "Tile selected windows that are already open" :
@@ -208,22 +209,60 @@ namespace MuseDesk
             UpdatePager(selection);
         }
 
-        void ReviewClose()
+        // Called with busy set. A poll which started before the click cannot
+        // authorize either the review list or the subsequent close request.
+        async Task ScanForClose()
         {
-            if (busy || fault || finished || veil.IsVisible) return;
-            var targets = Picked().Select(i => wins[i]).Where(Browser.CanClose).ToArray();
-            if (targets.Length == 0)
+            if (checking) await current;
+            if (!finished) await Scan();
+        }
+
+        async void ReviewClose()
+        {
+            if (busy || finished || veil.IsVisible) return;
+            var selected = Picked();
+            if (selected.Length == 0) return;
+            busy = reviewingClose = true;
+            message = "";
+            Paint();
+            try
             {
-                Notify("No verified Muse windows to close.");
-                return;
+                await ScanForClose();
+                if (finished || veil.IsVisible) return;
+                if (fault)
+                {
+                    Notify("Couldn’t check Chrome windows. Try again.");
+                    return;
+                }
+                var opened = selected.Select(i => wins[i]).Where(t => t != null && t.Valid()).ToArray();
+                var targets = opened.Where(Browser.CanClose).ToArray();
+                if (targets.Length == 0)
+                {
+                    if (opened.Length == 0)
+                        Notify("None of the selected accounts have open windows.");
+                    else if (opened.Any(t => !t.singleWindow))
+                        Notify("An account has multiple windows. Close the extra windows and try again.");
+                    else
+                        Notify("Couldn’t verify the selected windows. Check them in Chrome.");
+                    return;
+                }
+                ShowClosePanel(targets);
             }
-            ShowClosePanel(targets);
+            catch (Exception)
+            {
+                if (!finished) Notify("Couldn’t review the selected windows. Try again.");
+            }
+            finally
+            {
+                busy = reviewingClose = false;
+                if (!finished) Paint();
+            }
         }
 
         void ShowClosePanel(Browser.Target[] targets)
         {
             string title = String.Format(targets.Length == 1 ? "Close {0} window?" : "Close {0} windows?", targets.Length);
-            ShowPanel(title, 476);
+            ShowPanel(title, 476, false);
             var explanation = Add(body, Txt("Save your work first. This closes the windows listed below, including parked ones. Your saved accounts stay in MuseDesk.", 14, "555068"));
             explanation.Margin = M(0, 12, 0, 15);
             explanation.TextWrapping = TextWrapping.Wrap;
@@ -235,10 +274,15 @@ namespace MuseDesk
             ids.TextWrapping = TextWrapping.Wrap;
             ids.LineHeight = 24;
             scroll.Content = ids;
-            int skipped = Picked().Count(n => wins[n] != null) - targets.Length;
-            if (skipped > 0)
+            var included = new HashSet<int>(targets.Select(t => t.slot));
+            var skipped = Picked().Where(n => wins[n] != null && !included.Contains(n)).ToArray();
+            if (skipped.Length > 0)
             {
-                var note = Add(body, Txt(String.Format("Unverified windows skipped — {0}", skipped), 13, "924524"));
+                string reason = skipped.Any(n => !wins[n].singleWindow) ? "Multiple windows or unverified identity." : "Couldn’t verify window identity.";
+                string list = String.Join(", ", skipped.Take(5).Select(n => "#" + n.ToString("00")));
+                if (skipped.Length > 5) list += " and " + (skipped.Length - 5) + " more";
+                var note = Add(body, Txt("Skipped " + list + ". " + reason, 13, "924524"));
+                note.TextWrapping = TextWrapping.Wrap;
                 note.Margin = M(0, 10);
             }
             var actions = Add(body, Row());
@@ -257,15 +301,20 @@ namespace MuseDesk
 
         async void CloseReviewed(Browser.Target[] targets)
         {
-            if (busy || fault || finished) return;
+            if (busy || finished) return;
             busy = true;
             message = "";
             Paint();
             try
             {
                 // Do not retarget a window opened since the confirmation was shown.
-                await Scan();
-                if (fault || finished) return;
+                await ScanForClose();
+                if (finished) return;
+                if (fault)
+                {
+                    Notify("Couldn’t recheck the windows. No close requests were sent.");
+                    return;
+                }
                 var sent = new List<Browser.Target>();
                 foreach (var original in targets)
                 {
