@@ -151,15 +151,13 @@ namespace MuseDesk
         void SelectMatches()
         {
             if (matchCount == 0) return;
-            string query = search.Text.Trim();
-            ReplaceSelection(Enumerable.Range(1, Total).Where(n => Matches(n, query)));
+            ReplaceSelection(MatchingSlots(search.Text.Trim()));
         }
 
         bool WholeViewSelected(int[] selected)
         {
             if (selected.Length == 0 || selected.Length != matchCount) return false;
-            string query = search.Text.Trim();
-            return selected.All(n => Matches(n, query));
+            return selected.SequenceEqual(MatchingSlots(search.Text.Trim()));
         }
 
         void ToggleAll()

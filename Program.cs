@@ -11,7 +11,7 @@ using System.Reflection;
 [assembly: AssemblyTitle("MuseDesk")]
 [assembly: AssemblyDescription("A desktop window manager for Muse accounts")]
 [assembly: AssemblyCopyright("Copyright 2026 1665740435-Mantou. GPL-3.0-only.")]
-[assembly: AssemblyVersion("2.6.1.0")]
+[assembly: AssemblyVersion("2.6.2.0")]
 
 namespace MuseDesk
 {

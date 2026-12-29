@@ -402,7 +402,7 @@ namespace MuseDesk
             string[] list =
             {
                 "Open accounts",
-                "Select all covers every page in the current view or search. Select page picks just this page. Open & tile accepts up to nine accounts. Esc clears the selection.",
+                "Ctrl+F to search. Type #1 for account 01 only. Select all covers all matching pages. Select page picks this page. Open up to nine at once. Esc clears selection.",
                 "Park or close",
                 "Park keeps windows in memory. With more than nine selected, it only minimizes open windows. Close selected lets you review the list before closing, including parked windows.",
                 "Names and labels",

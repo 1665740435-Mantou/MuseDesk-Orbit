@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -39,14 +43,14 @@ namespace MuseDesk
             resetSearch.Visibility = Visibility.Collapsed;
             DockPanel.SetDock(resetSearch, Dock.Right);
             var input = Add(field, new Grid());
-            searchHint = Add(input, Txt("Name, label or number", 13, muted));
+            searchHint = Add(input, Txt("Name, label or #1", 13, muted));
             search = Add(input, new TextBox
             {
                 MaxLength = 80, FontSize = 14, Foreground = B(ink), Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0), VerticalContentAlignment = V.Center,
                 CaretBrush = B(violet)
             });
-            Hint(search, "Search by name, label or number (Ctrl+F)");
+            Hint(search, "Search by name, label or number (Ctrl+F). Type #1 or #01 to find only account 01.");
             search.GotKeyboardFocus += (s, e) => find.BorderBrush = B("AC93F8");
             search.LostKeyboardFocus += (s, e) => find.BorderBrush = B("DDFFFFFF");
             search.TextChanged += (s, e) =>
@@ -135,14 +139,29 @@ namespace MuseDesk
                 : selectionText.Text;
         }
 
-        bool Matches(int n, string query)
+        // The grid and both bulk-selection checks use the same ordered slot IDs.
+        IEnumerable<int> MatchingSlots(string query)
         {
-            if (liveOnly && wins[n] == null) return false;
-            if (query.Length == 0) return true;
-            var p = profiles[n];
-            return n.ToString("00").IndexOf(query, StringComparison.Ordinal) >= 0 ||
-                   (p.Name ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   (p.Note ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            // Only a hash followed entirely by digits is reserved. Keep #labels searchable.
+            if (Regex.IsMatch(query, @"^[#\uFF03][0-9\uFF10-\uFF19]+$"))
+            {
+                int slot;
+                string digits = query.Substring(1).Normalize(NormalizationForm.FormKC);
+                if (int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out slot) &&
+                    slot >= 1 && slot <= Total && (!liveOnly || wins[slot] != null))
+                    yield return slot;
+                yield break;
+            }
+
+            for (int n = 1; n <= Total; n++)
+            {
+                if (liveOnly && wins[n] == null) continue;
+                var p = profiles[n];
+                if (query.Length == 0 || n.ToString("00").IndexOf(query, StringComparison.Ordinal) >= 0 ||
+                    (p.Name ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    (p.Note ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                    yield return n;
+            }
         }
 
         // Keep only the current page's WPF controls and decoded thumbnails in memory.
@@ -152,7 +171,7 @@ namespace MuseDesk
             if (editBox != null || veil.IsVisible) return;
             string query = search.Text.Trim();
             bool all = !liveOnly && query.Length == 0;
-            var matches = all ? null : Enumerable.Range(1, Total).Where(n => Matches(n, query)).ToArray();
+            var matches = all ? null : MatchingSlots(query).ToArray();
             matchCount = all ? Total : matches.Length;
             pageCount = Math.Max(1, (matchCount + MaxVisible - 1) / MaxVisible);
             page = Math.Min(page, pageCount - 1);

@@ -14,7 +14,15 @@ Manage as many [Muse](https://muse.ai/) accounts as you need from one Windows da
 4. Click **Open** on a card to sign in on the Muse website. Click a name or label to edit it. Enter saves and Esc cancels.
 5. Use the arrows or Page Up and Page Down to browse nine cards per page. Press Ctrl+F to find an account by name, label or number. Email addresses are excluded from search.
 
-**Upgrading to 2.6.1** — Close the old manager, extract the new ZIP and run the new `MuseDesk.exe`. You can leave your Muse windows open. The new version reads your saved accounts and reuses their Chrome profiles. New accounts receive consecutive numbers starting at 10. There is no fixed account limit. Storage and performance depend on your PC.
+**Upgrading to 2.6.2** — Close the old manager, extract the new ZIP and run the new `MuseDesk.exe`. You can leave your Muse windows open. The new version reads your saved accounts and reuses their Chrome profiles. New accounts receive consecutive numbers starting at 10. There is no fixed account limit. Storage and performance depend on your PC.
+
+## Find an account by number
+
+Press **Ctrl+F** and enter `#1` or `#01` to find only account 01. Likewise, `#10` finds account 10 even if you also have 100 and 1001. Full-width input such as `＃０１` works too. On the **Open** tab, a closed account will have no result.
+
+Leave off the hash to search for part of a number, name or label. For example, `1` can match 01, 10 and 11. Text labels such as `#work` remain searchable.
+
+Searching preserves previous selections. To replace them with the current result, click **Select all**. Check the selected numbers before using a batch action.
 
 ## Manage windows in batches
 

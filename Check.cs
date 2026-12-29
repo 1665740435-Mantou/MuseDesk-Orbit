@@ -243,6 +243,7 @@ namespace MuseDesk
             foreach (string name in new[] { "Lake", "Aspen", "Forest", "Cove", "Cliff", "Breeze", "Pine", "River" })
                 AddProfile(name);
             Check(Total == 18 && pageSlots[0] == 10 && grid.Children.Count == 9, "second full page");
+            TestExactSearch();
             search.Text = "ASPEN";
             Check(pageSlots.SequenceEqual(new[] { 12 }), "case-insensitive name search");
             Click(tiles[12].pick);
@@ -261,6 +262,46 @@ namespace MuseDesk
             Click(resetSearch);
             Check(page == 0 && pageSlots.Length == 9 && tiles[1] != null, "reset filter");
             HidePreviewToast();
+        }
+
+        void TestExactSearch()
+        {
+            var label = profiles[12].Note;
+            profiles[12].Note = "#1 #work";
+            search.Text = "#1";
+            Check(page == 0 && pageCount == 1 && matchCount == 1 && pageSlots.SequenceEqual(new[] { 1 }),
+                "exact #1 ignores longer numbers and matching labels");
+            Click(pickAll);
+            Check(Picked().SequenceEqual(new[] { 1 }) && WholeViewSelected(Picked()), "select all respects exact result");
+            search.Text = "  #01  ";
+            Check(pageSlots.SequenceEqual(new[] { 1 }) && WholeViewSelected(Picked()), "exact padded number with outer whitespace");
+            search.Text = "#10";
+            Check(pageSlots.SequenceEqual(new[] { 10 }) && !WholeViewSelected(Picked()) && picks[1], "exact search preserves earlier picks");
+            Click(pickAll);
+            Check(Picked().SequenceEqual(new[] { 10 }), "select exact result replaces hidden picks");
+            Click(pickAll);
+            Check(Picked().Length == 0, "toggle off exact selection");
+            search.Text = "\uFF03\uFF10\uFF11";
+            Check(pageSlots.SequenceEqual(new[] { 1 }), "full-width Chinese input");
+            search.Text = "#work";
+            Check(pageSlots.SequenceEqual(new[] { 12 }), "nonnumeric hashtags remain searchable");
+            profiles[12].Note = label;
+            search.Text = "#0";
+            Check(blank.IsVisible && !pickAll.IsEnabled && !selectPage.IsEnabled, "reserved zero never selects a slot");
+            search.Text = "#9999999999999999999";
+            Check(blank.IsVisible && matchCount == 0, "oversized number cannot wrap or throw");
+            search.Text = "#19";
+            Check(blank.IsVisible && matchCount == 0, "unknown exact number has no matches");
+            search.Text = "1";
+            Check(matchCount == 10 && pageCount == 2 && pageSlots.Contains(1) && pageSlots.Contains(10),
+                "plain 1 still matches 01 and 10 through 18");
+            search.Text = "#10";
+            Click(tabs[1]);
+            Check(blank.IsVisible && !pickAll.IsEnabled, "exact number respects empty open tab");
+            Click(tabs[0]);
+            Check(pageSlots.SequenceEqual(new[] { 10 }) && search.Text == "#10", "restoring all accounts retains exact query");
+            Click(resetSearch);
+            Check(pageSlots.SequenceEqual(Enumerable.Range(1, 9)) && matchCount == Total && searchHint.IsVisible, "clear restores first page");
         }
 
         async Task Preview()
@@ -467,6 +508,11 @@ namespace MuseDesk
                 Click(tiles[1001].pick);
                 GoToPage(0);
                 Check(picks[1001] && Picked().Length == 1 && grid.Children.Count == 9, "selection beyond three digits");
+                search.Text = "#1001";
+                Check(pageSlots.SequenceEqual(new[] { 1001 }) && WholeViewSelected(Picked()), "exact search finds four-digit slot");
+                search.Text = "#10";
+                Check(matchCount == 1 && pageSlots.SequenceEqual(new[] { 10 }), "exact 10 excludes 100 and 1001");
+                Click(resetSearch);
                 Click(pickAll);
                 Check(Picked().Length == 1001 && !launchAll.IsEnabled && tiles.Count(t => t != null) == 9,
                     "select 1,001 accounts without creating hidden cards");
@@ -764,6 +810,17 @@ namespace MuseDesk
             await AwaitBatch();
             Click(clearSelection);
             Click(tabs[1]);
+            search.Text = "#10";
+            Click(pickAll);
+            Check(pageSlots.SequenceEqual(new[] { 10 }) && Picked().SequenceEqual(new[] { 10 }) && closeBatch.IsEnabled,
+                "exact open search picks only parked window 10");
+            Click(closeBatch);
+            await WaitForReview();
+            var list = (TextBlock)((ScrollViewer)body.Children.OfType<Border>().Single().Child).Content;
+            Check(list.Text == "#10", "close dialog lists only the exact match");
+            Dismiss();
+            Click(clearSelection);
+            Click(resetSearch);
             Click(pickAll);
             Check(Picked().SequenceEqual(Enumerable.Range(1, 11)) && closeBatch.IsEnabled && !launchAll.IsEnabled,
                 "select all eleven open accounts, excluding closed slots");
